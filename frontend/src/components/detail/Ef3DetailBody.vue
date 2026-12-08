@@ -4,6 +4,8 @@
 // 원본 계산 툴에 PoF 그룹 구분이 없어 축별로 나열한다. 계산에 안 쓰는 진단 측정값(PD신호·이론치·누설전류 등)은
 // 맨 아래 "진단 측정값" 묶음. 스타일은 부모 패널이 :deep()으로 입힌다.
 import type { Ef3TypeDetail } from "../../types/equipment";
+import DiagnosisChip from "./DiagnosisChip.vue";
+import DiagnosisField from "./DiagnosisField.vue";
 import { na, naOrBlank } from "../../utils/formatValue";
 
 defineProps<{ typeDetail: Ef3TypeDetail }>();
@@ -13,31 +15,31 @@ defineProps<{ typeDetail: Ef3TypeDetail }>();
   <div class="raw-group">
     <div class="raw-title">POF(설비상태) 구성</div>
     <div class="raw-fields">
-      <div class="raw-field"><span>안전공사최근진단일</span><b>{{ na(typeDetail.condition.recent_diag_date) }}</b></div>
+      <div class="raw-field"><span>안전공사최근진단일<DiagnosisChip group="condition" /></span><b>{{ na(typeDetail.condition.recent_diag_date) }}</b></div>
       <div class="raw-field"><span>측정값 반영일</span><b>{{ na(typeDetail.condition.measured_at) }}</b></div>
       <div class="raw-field"><span>사용연수</span><b>{{ na(typeDetail.score_detail.operation_year, { unit: "년" }) }}</b></div>
       <div class="raw-field"><span>경과연수 감점</span><b class="neg">{{ na(typeDetail.score_detail.age_minus, { digits: 1 }) }}</b></div>
-      <div class="raw-field"><span>최대부하</span><b>{{ na(typeDetail.condition.max_load) }}</b></div>
+      <DiagnosisField field="max_load" label="최대부하">{{ na(typeDetail.condition.max_load) }}</DiagnosisField>
       <div class="raw-field"><span>회선별용량</span><b>{{ na(typeDetail.spec.cable_mva) }}</b></div>
       <div class="raw-field"><span>부하율</span><b>{{ na(typeDetail.score_detail.load_percent, { digits: 1, unit: "%" }) }}</b></div>
       <div class="raw-field"><span>부하율 감점</span><b class="neg">{{ na(typeDetail.score_detail.load_minus, { digits: 1 }) }}</b></div>
-      <div class="raw-field"><span>최고온도</span><b>{{ na(typeDetail.condition.max_temp, { unit: "℃" }) }}</b></div>
+      <DiagnosisField field="max_temp" label="최고온도">{{ na(typeDetail.condition.max_temp, { unit: "℃" }) }}</DiagnosisField>
       <div class="raw-field"><span>온도 감점</span><b class="neg">{{ na(typeDetail.score_detail.temp_minus, { digits: 1 }) }}</b></div>
-      <div class="raw-field"><span>상간온도차</span><b>{{ na(typeDetail.condition.diff_temp, { unit: "℃" }) }}</b></div>
+      <DiagnosisField field="diff_temp" label="상간온도차">{{ na(typeDetail.condition.diff_temp, { unit: "℃" }) }}</DiagnosisField>
       <div class="raw-field"><span>열화상 감점</span><b class="neg">{{ na(typeDetail.score_detail.diff_temp_minus, { digits: 1 }) }}</b></div>
       <div class="raw-field"><span>온도기반손상률(계산)</span><b>{{ na(typeDetail.score_detail.failure_rate, { digits: 5 }) }}</b></div>
       <div class="raw-field"><span>온도기반손상률 감점</span><b class="neg">{{ na(typeDetail.score_detail.failure_rate_minus, { digits: 1 }) }}</b></div>
-      <div class="raw-field"><span>PD진단결과</span><b>{{ na(typeDetail.condition.pd_diag_rslt) }}</b></div>
+      <DiagnosisField field="pd_diag_rslt" label="PD진단결과">{{ na(typeDetail.condition.pd_diag_rslt) }}</DiagnosisField>
       <div class="raw-field"><span>부분방전 감점</span><b class="neg">{{ na(typeDetail.score_detail.pd_minus, { digits: 1 }) }}</b></div>
-      <div class="raw-field"><span>시스순환전류진단결과</span><b>{{ na(typeDetail.condition.sys_cycle_curr_diag) }}</b></div>
+      <DiagnosisField field="sys_cycle_curr_diag" label="시스순환전류진단결과">{{ na(typeDetail.condition.sys_cycle_curr_diag) }}</DiagnosisField>
       <div class="raw-field"><span>시스템순환전류 감점</span><b class="neg">{{ na(typeDetail.score_detail.sys_cycle_curr_minus, { digits: 1 }) }}</b></div>
-      <div class="raw-field"><span>SVL누설전류진단결과</span><b>{{ na(typeDetail.condition.svl_leak_curr_diag) }}</b></div>
+      <DiagnosisField field="svl_leak_curr_diag" label="SVL누설전류진단결과">{{ na(typeDetail.condition.svl_leak_curr_diag) }}</DiagnosisField>
       <div class="raw-field"><span>SVL누설전류 감점</span><b class="neg">{{ na(typeDetail.score_detail.svl_leak_curr_minus, { digits: 1 }) }}</b></div>
-      <div class="raw-field"><span>피뢰기누설전류진단결과</span><b>{{ na(typeDetail.condition.la_leak_curr_diag) }}</b></div>
+      <DiagnosisField field="la_leak_curr_diag" label="피뢰기누설전류진단결과">{{ na(typeDetail.condition.la_leak_curr_diag) }}</DiagnosisField>
       <div class="raw-field"><span>피뢰기누설전류 감점</span><b class="neg">{{ na(typeDetail.score_detail.la_leak_curr_minus, { digits: 1 }) }}</b></div>
-      <div class="raw-field"><span>접속함외관손상여부</span><b>{{ na(typeDetail.condition.joint_ex_damage) }}</b></div>
+      <DiagnosisField field="joint_ex_damage" label="접속함외관손상여부">{{ na(typeDetail.condition.joint_ex_damage) }}</DiagnosisField>
       <div class="raw-field"><span>접속함외관 감점</span><b class="neg">{{ na(typeDetail.score_detail.joint_ex_damage_minus, { digits: 1 }) }}</b></div>
-      <div class="raw-field"><span>케이블이동량</span><b>{{ na(typeDetail.condition.cable_move) }}</b></div>
+      <DiagnosisField field="cable_move" label="케이블이동량">{{ na(typeDetail.condition.cable_move) }}</DiagnosisField>
       <div class="raw-field"><span>케이블이동량 감점</span><b class="neg">{{ na(typeDetail.score_detail.cable_move_minus, { digits: 1 }) }}</b></div>
     </div>
   </div>

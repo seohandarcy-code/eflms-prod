@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import Equipment, EquipmentExtraAttribute, ScoreSnapshot
 from app.equipment_types.registry import get_module
+from app.services import diagnosis_history
 
 
 async def count_type(session: AsyncSession, ef_code: str) -> int:
@@ -28,6 +29,7 @@ async def reset_type(session: AsyncSession, ef_code: str) -> int:
     equipment_ids = select(Equipment.equipment_id).where(Equipment.ef_code == ef_code)
     removed = await count_type(session, ef_code)
 
+    await diagnosis_history.delete_for(session, equipment_ids)  # 진단 이력(Stage 24-1)
     for model in [*module.DOMAIN_TABLES, ScoreSnapshot, EquipmentExtraAttribute]:
         await session.execute(delete(model).where(model.equipment_id.in_(equipment_ids)))
     await session.execute(delete(Equipment).where(Equipment.ef_code == ef_code))

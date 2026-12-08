@@ -48,7 +48,6 @@ export interface ScoreDetail {
   dga_minus: number;
   load_minus: number;
   temp_minus: number;
-  dielec_str_te_avg: number | null;
   dielec_str_te_diag: string | null;
   dielec_str_te_minus: number;
   acid_measure_desc: string | null;
@@ -95,7 +94,7 @@ export interface ScoreDetail {
 /** EF1(변압기) 전용 상세 — EquipmentDetail.type_detail (Stage 8-4) */
 export interface Ef1TypeDetail {
   ef_code: "EF1";
-  spec: { updated_at: string; onan_val: number | null; onaf_val: number | null };
+  spec: { updated_at: string; onan_val: number | null; onaf_val: number | null; oil_type: string | null };
   dga: {
     diag_time: string | null;
     dga_h2: number | null;
@@ -106,9 +105,6 @@ export interface Ef1TypeDetail {
     dga_c3h8: number | null;
     dga_co: number | null;
     dga_co2: number | null;
-    dga_o2: number | null;
-    dga_n2: number | null;
-    dga_fluc: number | null;
   };
   furan: {
     diag_time: string | null;
@@ -120,14 +116,16 @@ export interface Ef1TypeDetail {
   };
   dielectric: {
     measured_at: string;
-    dielec_str_te_1: number | null;
-    dielec_str_te_2: number | null;
-    dielec_str_te_3: number | null;
-    dielec_str_te_4: number | null;
-    dielec_str_te_5: number | null;
-    dielec_str_te_6: number | null;
+    diag_time: string | null; // 절연내력 진단일(2026-12-07)
+    dielec_str_te_avg: number | null; // 평균값 입력(이전엔 측정값 6개의 계산값)
   };
-  oil: { measured_at: string; acid_measure_val: number | null; moisture_rslt: number | null };
+  oil: {
+    measured_at: string;
+    acid_measure_time: string | null;
+    acid_measure_val: number | null;
+    moisture_diag_time: string | null;
+    moisture_rslt: number | null;
+  };
   load: { measured_at: string; load_percent: number | null; coil_max_temp: number | null };
   inspection: {
     measured_at: string;
@@ -166,7 +164,6 @@ export interface Ef2ScoreDetail {
   today: string;
   operation_year: number;
   age_minus: number;
-  cb_op_num_minus: number;
   cb_op_year: number;
   cb_stat: number;
   cb_stat_minus: number;
@@ -178,6 +175,7 @@ export interface Ef2ScoreDetail {
   cum_trip_current_minus: number;
   load_minus: number;
   leakage_curr_minus: number;
+  bush_cor_diag_minus: number;
   gis_elec_minus: number;
   part_dischar_minus: number;
   sf6_minus: number;
@@ -190,6 +188,7 @@ export interface Ef2ScoreDetail {
   emerge_resp_minus: number;
   rep_cost_minus: number;
   rep_time_minus: number;
+  cb_op_type_minus: number;
   in_line_minus: number;
   ato_minus: number;
   reliability_minus: number;
@@ -198,6 +197,7 @@ export interface Ef2ScoreDetail {
   tbm_minus: number;
   conn_rev_minus: number;
   leak_str_minus: number;
+  oring_str_minus: number;
   insul_str_minus: number;
   vt_la_minus: number;
 }
@@ -207,7 +207,6 @@ export interface Ef2TypeDetail {
   operation: {
     measured_at: string;
     op_type: string | null;
-    cb_op_num: number | null;
     rated_trip_count: number | null;
     cum_trip_current: number | null;
     load_percent: number | null;
@@ -217,6 +216,7 @@ export interface Ef2TypeDetail {
     measured_at: string;
     part_dischar_pat: string | null;
     elec_room_max_temp: number | null;
+    bush_cor_diag: string | null;
   };
   sf6: {
     diag_time: string | null;
@@ -247,6 +247,8 @@ export interface Ef2TypeDetail {
     leak_str: string | null;
     insul_str: string | null;
     vt_la_str: string | null;
+    cb_op_type: string | null;
+    oring_str: string | null;
   };
   score_detail: Ef2ScoreDetail;
 }
@@ -731,6 +733,40 @@ export interface EquipmentDetail {
   };
   type_detail: TypeDetail;
   projection: ProjectionPoint[];
+  diagnosis_history?: DiagnosisGroup[]; // 진단 이력(Stage 24-1) — 묶음이 없는 유형은 빈 목록
+}
+
+/** 진단 이력 표 하나(Stage 24-1) — backend app/schemas/equipment.py DiagnosisGroup, 최근 진단일부터 */
+export interface DiagnosisGroup {
+  key: string;
+  label: string;
+  date_label: string;
+  score_label: string;
+  columns: { name: string; label: string; dtype: string }[];
+  entries: DiagnosisEntry[];
+  charts: DiagnosisChart[]; // 그래프 탭(순서대로) — 감점 기준선·감점 값은 백엔드가 실제 계산과 대조해 내려준다
+}
+
+export interface DiagnosisEntry {
+  diag_date: string;
+  values: Record<string, unknown>;
+  score: number | null;
+  current: boolean;
+}
+
+export interface DiagnosisLimit {
+  value: number;
+  op: "gt" | "ge" | "le" | "lt"; // 초과 / 이상 / 이하 / 미만이면 감점
+  label: string;
+}
+
+export interface DiagnosisChart {
+  field: string;
+  label: string;
+  kind: "number" | "category";
+  limits: DiagnosisLimit[];
+  bad: string[];
+  note: string | null;
 }
 
 /** /api/equipment-types — 설비유형과 감점 항목 메타데이터(화면 라벨의 단일 원본, Stage 8-5) */

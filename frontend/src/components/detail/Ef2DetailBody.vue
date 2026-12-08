@@ -3,6 +3,8 @@
 // 패널의 "원본 데이터 전체 보기" 펼침 영역(요약 4줄은 2026-10-29 패널에서 뺐다 — 그 자리는 POF·COF·DOF 막대).
 // PoF는 원본 계산 툴의 기계적·전기적·화학적 3그룹으로 나눠 보여준다. 스타일은 부모 패널이 :deep()으로 입힌다.
 import type { Ef2TypeDetail } from "../../types/equipment";
+import DiagnosisChip from "./DiagnosisChip.vue";
+import DiagnosisField from "./DiagnosisField.vue";
 import { na } from "../../utils/formatValue";
 
 defineProps<{ typeDetail: Ef2TypeDetail }>();
@@ -16,8 +18,6 @@ defineProps<{ typeDetail: Ef2TypeDetail }>();
         <div class="raw-subtitle">기계적 (합계 {{ na(typeDetail.score_detail.gis_mech_minus, { digits: 1 }) }})</div>
         <div class="raw-fields">
           <div class="raw-field"><span>사용연수</span><b>{{ na(typeDetail.score_detail.operation_year, { unit: "년" }) }}</b></div>
-          <div class="raw-field"><span>차단기 동작횟수</span><b>{{ na(typeDetail.operation.cb_op_num) }}</b></div>
-          <div class="raw-field"><span>동작횟수 감점</span><b class="neg">{{ na(typeDetail.score_detail.cb_op_num_minus, { digits: 1 }) }}</b></div>
           <div class="raw-field"><span>차단기 상태점수</span><b>{{ na(typeDetail.score_detail.cb_stat, { digits: 4 }) }}</b></div>
           <div class="raw-field"><span>차단기 고장확률 감점</span><b class="neg">{{ na(typeDetail.score_detail.cb_stat_minus, { digits: 1 }) }}</b></div>
           <div class="raw-field"><span>절연물 상태점수</span><b>{{ na(typeDetail.score_detail.insul_stat, { digits: 4 }) }}</b></div>
@@ -38,6 +38,8 @@ defineProps<{ typeDetail: Ef2TypeDetail }>();
           <div class="raw-field"><span>부하율 감점</span><b class="neg">{{ na(typeDetail.score_detail.load_minus, { digits: 1 }) }}</b></div>
           <div class="raw-field"><span>누설전류</span><b>{{ na(typeDetail.operation.leakage_curr) }}</b></div>
           <div class="raw-field"><span>누설전류 감점</span><b class="neg">{{ na(typeDetail.score_detail.leakage_curr_minus, { digits: 1 }) }}</b></div>
+          <div class="raw-field"><span>옥외부싱 코로나진단</span><b>{{ na(typeDetail.diagnosis.bush_cor_diag) }}</b></div>
+          <div class="raw-field"><span>코로나진단 감점</span><b class="neg">{{ na(typeDetail.score_detail.bush_cor_diag_minus, { digits: 1 }) }}</b></div>
           <div class="raw-field"><span>경과연수 감점</span><b class="neg">{{ na(typeDetail.score_detail.age_minus, { digits: 1 }) }}</b></div>
         </div>
       </div>
@@ -47,11 +49,11 @@ defineProps<{ typeDetail: Ef2TypeDetail }>();
         <div class="raw-fields">
           <div class="raw-field"><span>부분방전 이상패턴</span><b>{{ na(typeDetail.diagnosis.part_dischar_pat) }}</b></div>
           <div class="raw-field"><span>부분방전 감점</span><b class="neg">{{ na(typeDetail.score_detail.part_dischar_minus, { digits: 1 }) }}</b></div>
-          <div class="raw-field"><span>SF6 진단일</span><b>{{ na(typeDetail.sf6.diag_time) }}</b></div>
-          <div class="raw-field"><span>SO2</span><b>{{ na(typeDetail.sf6.sf6_so2) }}</b></div>
-          <div class="raw-field"><span>누기</span><b>{{ na(typeDetail.sf6.sf6_leak) }}</b></div>
-          <div class="raw-field"><span>수분</span><b>{{ na(typeDetail.sf6.sf6_h2o) }}</b></div>
-          <div class="raw-field"><span>순도</span><b>{{ na(typeDetail.sf6.sf6_purity, { unit: "%" }) }}</b></div>
+          <div class="raw-field"><span>SF6 진단일<DiagnosisChip group="sf6" /></span><b>{{ na(typeDetail.sf6.diag_time) }}</b></div>
+          <DiagnosisField field="sf6_so2" label="SO2">{{ na(typeDetail.sf6.sf6_so2) }}</DiagnosisField>
+          <DiagnosisField field="sf6_leak" label="누기">{{ na(typeDetail.sf6.sf6_leak) }}</DiagnosisField>
+          <DiagnosisField field="sf6_h2o" label="수분">{{ na(typeDetail.sf6.sf6_h2o) }}</DiagnosisField>
+          <DiagnosisField field="sf6_purity" label="순도">{{ na(typeDetail.sf6.sf6_purity, { unit: "%" }) }}</DiagnosisField>
           <div class="raw-field"><span>SF6 감점</span><b class="neg">{{ na(typeDetail.score_detail.sf6_minus, { digits: 1 }) }}</b></div>
           <div class="raw-field"><span>전기실 최대온도</span><b>{{ na(typeDetail.diagnosis.elec_room_max_temp, { unit: "℃" }) }}</b></div>
           <div class="raw-field"><span>전기실 감점</span><b class="neg">{{ na(typeDetail.score_detail.elec_room_minus, { digits: 1 }) }}</b></div>
@@ -83,6 +85,8 @@ defineProps<{ typeDetail: Ef2TypeDetail }>();
   <div class="raw-group">
     <div class="raw-title">DOF(고장예방력) 구성</div>
     <div class="raw-fields">
+      <div class="raw-field"><span>차단기조작방식 등급</span><b>{{ na(typeDetail.design.cb_op_type) }}</b></div>
+      <div class="raw-field"><span>차단기조작방식 감점</span><b class="neg">{{ na(typeDetail.score_detail.cb_op_type_minus, { digits: 1 }) }}</b></div>
       <div class="raw-field"><span>인입선로 등급</span><b>{{ na(typeDetail.design.in_line_num) }}</b></div>
       <div class="raw-field"><span>인입선로 감점</span><b class="neg">{{ na(typeDetail.score_detail.in_line_minus, { digits: 1 }) }}</b></div>
       <div class="raw-field"><span>ATO 구성</span><b>{{ na(typeDetail.design.ato) }}</b></div>
@@ -97,8 +101,10 @@ defineProps<{ typeDetail: Ef2TypeDetail }>();
       <div class="raw-field"><span>TBM 감점</span><b class="neg">{{ na(typeDetail.score_detail.tbm_minus, { digits: 1 }) }}</b></div>
       <div class="raw-field"><span>도체접속구조개선</span><b>{{ na(typeDetail.design.conn_rev) }}</b></div>
       <div class="raw-field"><span>도체접속 감점</span><b class="neg">{{ na(typeDetail.score_detail.conn_rev_minus, { digits: 1 }) }}</b></div>
-      <div class="raw-field"><span>가스기밀강화</span><b>{{ na(typeDetail.design.leak_str) }}</b></div>
-      <div class="raw-field"><span>가스기밀 감점</span><b class="neg">{{ na(typeDetail.score_detail.leak_str_minus, { digits: 1 }) }}</b></div>
+      <div class="raw-field"><span>연간누기음강화</span><b>{{ na(typeDetail.design.leak_str) }}</b></div>
+      <div class="raw-field"><span>연간누기음강화 감점</span><b class="neg">{{ na(typeDetail.score_detail.leak_str_minus, { digits: 1 }) }}</b></div>
+      <div class="raw-field"><span>O-Ring 재질강화 등급</span><b>{{ na(typeDetail.design.oring_str) }}</b></div>
+      <div class="raw-field"><span>O-Ring 재질강화 감점</span><b class="neg">{{ na(typeDetail.score_detail.oring_str_minus, { digits: 1 }) }}</b></div>
       <div class="raw-field"><span>절연스펙강화</span><b>{{ na(typeDetail.design.insul_str) }}</b></div>
       <div class="raw-field"><span>절연스펙 감점</span><b class="neg">{{ na(typeDetail.score_detail.insul_str_minus, { digits: 1 }) }}</b></div>
       <div class="raw-field"><span>부품신뢰성강화</span><b>{{ na(typeDetail.design.vt_la_str) }}</b></div>

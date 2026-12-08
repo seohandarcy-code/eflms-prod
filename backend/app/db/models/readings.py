@@ -21,6 +21,7 @@ class TransformerSpec(Base):
     updated_at: Mapped[date] = mapped_column(Date)
     onan_val: Mapped[int | None] = mapped_column(Integer)
     onaf_val: Mapped[float | None] = mapped_column(Float)
+    oil_type: Mapped[str | None] = mapped_column(String(20))  # 절연유(광유/식물유, 2026-12-07 — 계산에 안 씀)
 
 
 class DgaReading(Base):
@@ -36,9 +37,6 @@ class DgaReading(Base):
     dga_c3h8: Mapped[int | None] = mapped_column(Integer)
     dga_co: Mapped[int | None] = mapped_column(Integer)
     dga_co2: Mapped[int | None] = mapped_column(Integer)
-    dga_o2: Mapped[int | None] = mapped_column(Integer)
-    dga_n2: Mapped[int | None] = mapped_column(Integer)
-    dga_fluc: Mapped[int | None] = mapped_column(Integer)
 
 
 class FuranReading(Base):
@@ -57,21 +55,20 @@ class DielectricTest(Base):
     __tablename__ = "dielectric_test"
 
     equipment_id: Mapped[int] = mapped_column(ForeignKey("equipment.equipment_id"), primary_key=True)
-    measured_at: Mapped[date] = mapped_column(Date)
-    dielec_str_te_1: Mapped[float | None] = mapped_column(Float)
-    dielec_str_te_2: Mapped[float | None] = mapped_column(Float)
-    dielec_str_te_3: Mapped[float | None] = mapped_column(Float)
-    dielec_str_te_4: Mapped[float | None] = mapped_column(Float)
-    dielec_str_te_5: Mapped[float | None] = mapped_column(Float)
-    dielec_str_te_6: Mapped[float | None] = mapped_column(Float)
+    measured_at: Mapped[date] = mapped_column(Date)  # 반영일(점수 기준일)
+    # 2026-12-07 개정: 측정값 6개 → 진단일 + 평균값 입력(입력 dielec_str_te_time → diag_time)
+    diag_time: Mapped[date | None] = mapped_column(Date)
+    dielec_str_te_avg: Mapped[float | None] = mapped_column(Float)
 
 
 class OilTest(Base):
     __tablename__ = "oil_test"
 
     equipment_id: Mapped[int] = mapped_column(ForeignKey("equipment.equipment_id"), primary_key=True)
-    measured_at: Mapped[date] = mapped_column(Date)
+    measured_at: Mapped[date] = mapped_column(Date)  # 반영일(점수 기준일)
+    acid_measure_time: Mapped[date | None] = mapped_column(Date)  # 산가도 진단일(2026-12-07)
     acid_measure_val: Mapped[float | None] = mapped_column(Float)
+    moisture_diag_time: Mapped[date | None] = mapped_column(Date)  # 수분시험 진단일(2026-12-07)
     moisture_rslt: Mapped[float | None] = mapped_column(Float)
 
 

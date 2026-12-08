@@ -1,8 +1,8 @@
 """Stage 8-3 — EF2(GIS) 계산기·적재·임포트 검증.
 
-- 원본(ref_data/schema_eflms_gis.py)과 같은 입력 → 모든 계산 컬럼이 같은지. 원본과 다르게 바꾼 두 가지
-  (2026-10-19)만 반영해 대조한다: 미사용으로 뺀 `cb_op_char_over`는 원본에 "N"(감점 0)을 넣고,
-  전기적 감점에 더한 `age_minus`는 원본 결과의 전기적·PoF·전체 점수에 더한다(`_expected`)
+- 기준 파일(ref_data_revised/schema_eflms_gis.py — 2026-12-07 사용자 GIS 로직 개정본)과 같은 입력 → 모든 계산
+  컬럼이 같은지. 개정으로 ref_data/ 원본 EF2는 옛 양식이 되어 더는 대조하지 않는다(EF3 Stage 22와 같은 방식).
+  기준 파일에는 시스템 결정(감점 소수 계산, `cb_op_char_over` 미사용, 경과연수 전기적 합산)이 이미 들어 있다.
 - 감점 분기별 정답값(mock 범위에선 안 나오는 분기 포함)
 - mock 생성값이 임포트 허용값을 통과하는지, 허용값 밖은 거부되는지
 - EF1과 공존(EF2만 교체해도 EF1 불변), 8-4 전 조회 API 안전장치
@@ -37,22 +37,19 @@ from app.services.dataset_service import count_type
 from app.services.import_service import _check_allowed, import_file
 from app.services.ingest import ingest_row
 
-from tests.reference_rules import expected_from_reference, reference_formula
-
-REF_PATH = BACKEND_DIR.parent / "ref_data" / "schema_eflms_gis.py"
+REF_PATH = BACKEND_DIR.parent / "ref_data_revised" / "schema_eflms_gis.py"
 CALC_NAMES = [c["name"] for c in ef2_gis.CALCULATED_COLUMNS]
-# 미사용 결정으로 원본에서 뺀 입력과 그 감점 컬럼(2026-10-19)
-REMOVED_INPUTS = ("cb_op_char_over",)
-REMOVED_CALCS = ("cb_op_char_over_minus",)
+# 쓰지 않기로 해서 뺀 원본 입력 — 옛 양식 파일에 있으면 임포트가 건너뛴다(2026-10-19, 2026-12-07)
+REMOVED_INPUTS = ("cb_op_char_over", "cb_op_num")
 
 
 @pytest.fixture(scope="module")
 def ref():
-    """원본 계산 툴을 import만 한다 — ref_data/는 읽기 전용이라 __pycache__도 만들지 않는다."""
+    """기준 파일을 import만 한다 — __pycache__도 만들지 않는다."""
     prev = sys.dont_write_bytecode
     sys.dont_write_bytecode = True
     try:
-        spec = importlib.util.spec_from_file_location("ref_schema_eflms_gis", REF_PATH)
+        spec = importlib.util.spec_from_file_location("revised_schema_eflms_gis", REF_PATH)
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
     finally:
@@ -60,37 +57,25 @@ def ref():
     return module
 
 
-def _ref_calculate(ref, row, cb_op_char_over="N"):
-    # 원본은 cb_op_char_over를 요구한다 — 우리 계산에서 뺀 항목이므로 감점 없는 "N"으로 채운다.
-    row = {**row, "cb_op_char_over": cb_op_char_over}
+def _ref_calculate(ref, row):
+    row = dict(row)
     for col in ref.CALCULATED_COLUMNS:
         row[col["name"]] = col["formula"](row)
     return row
-
-
-def _expected(ref, row):
-    """원본 공식에 우리 쪽 변경을 얹은 기대값(tests/reference_rules.py) — age_minus를 전기적 감점·PoF에 합산,
-    차단기·절연 상태 감점은 정수 반올림 없이 소수 그대로(2026-11-19)."""
-    elec = reference_formula(ref, "gis_elec_minus")  # 원본 pof_minus는 전기적 소계를 더하므로 거기서 함께 반영된다
-    return expected_from_reference(ref, {**row, "cb_op_char_over": "N"}, {
-        "cb_stat_minus": lambda r: (r["cb_stat"] - 1) * 100 * 1,
-        "insul_stat_minus": lambda r: (r["insul_stat"] - 1) * 100 * 2,
-        "gis_elec_minus": lambda r: elec(r) + r["age_minus"],
-    })
 
 
 def _base_row(**overrides):
     """감점이 하나도 없는 기준 입력(오늘 가동 = 경과연수 0, 수분 ≤150, 전부 최상 등급) + 덮어쓸 값."""
     row = {
         "factory_code": "H1", "EF_code": "EF2", "gis_name": "cb1", "voltage": 154000, "op_type": "공압식",
-        "cb_op_num": 0, "operation_start_time": date.today(),
+        "operation_start_time": date.today(),
         "rated_trip_count": 0, "cum_trip_current": 0, "load_percent": 0.0,
-        "leakage_curr": 0.0, "part_dischar_pat": "N", "sf6_diag_time": date(2024, 11, 1), "sf6_so2": 0.0,
+        "leakage_curr": 0.0, "bush_cor_diag": "C", "part_dischar_pat": "N", "sf6_diag_time": date(2024, 11, 1), "sf6_so2": 0.0,
         "sf6_leak": "없음", "sf6_h2o": 100.0, "sf6_purity": 99.9, "elec_room_max_temp": 25,
-        "in_vol": "C", "capa_times_load": "E", "fire_spread": "B", "env_loc": "C", "emerge_resp_pat": "E",
-        "rep_cost": "E", "rep_time": "E", "in_line_num": "C", "ato": "Y", "reliability": "B",
+        "in_vol": "C", "capa_times_load": "E", "fire_spread": "C", "env_loc": "C", "emerge_resp_pat": "E",
+        "rep_cost": "E", "rep_time": "E", "cb_op_type": "C", "in_line_num": "C", "ato": "Y", "reliability": "B",
         "online_diag": "D", "offline_diag": "Y", "tbm": "Y", "conn_rev": "Y", "leak_str": "Y",
-        "insul_str": "Y", "vt_la_str": "Y",
+        "oring_str": "B", "insul_str": "Y", "vt_la_str": "Y",
     }
     row.update(overrides)
     return row
@@ -98,9 +83,6 @@ def _base_row(**overrides):
 
 # (덮어쓸 입력, 확인할 계산 컬럼, 기대값) — mock 범위에서 한 번도 안 나오는 분기(*)도 전부 포함
 BRANCHES = [
-    ({"cb_op_num": 299}, "cb_op_num_minus", 0), ({"cb_op_num": 300}, "cb_op_num_minus", -2),  # *
-    ({"cb_op_num": 500}, "cb_op_num_minus", -4), ({"cb_op_num": 1000}, "cb_op_num_minus", -6),  # *
-    ({"cb_op_num": 2000}, "cb_op_num_minus", -8),  # *
     ({"rated_trip_count": 4}, "rated_trip_count_minus", 0), ({"rated_trip_count": 5}, "rated_trip_count_minus", -6),
     ({"rated_trip_count": 10}, "rated_trip_count_minus", -12),
     ({"cum_trip_current": 24}, "cum_trip_current_minus", 0), ({"cum_trip_current": 25}, "cum_trip_current_minus", -8),
@@ -116,6 +98,9 @@ BRANCHES = [
     ({"leakage_curr": 0.53}, "leakage_curr_minus", 0), ({"leakage_curr": 0.54}, "leakage_curr_minus", -6),  # *
     ({"voltage": 345000, "leakage_curr": 1.19}, "leakage_curr_minus", 0),
     ({"voltage": 345000, "leakage_curr": 1.2}, "leakage_curr_minus", -6),  # *
+    # 옥외부싱 코로나진단(2026-12-07) — 전기적 감점에 합산
+    ({"bush_cor_diag": "A"}, "bush_cor_diag_minus", -6), ({"bush_cor_diag": "B"}, "bush_cor_diag_minus", -3),
+    ({"bush_cor_diag": "A"}, "gis_elec_minus", -6),
     ({"part_dischar_pat": "Y"}, "part_dischar_minus", -15),
     # SF6 (*) — 수분 ≤150이면 순도 무시(원본대로), so2·누기는 별도 합산
     ({"sf6_h2o": 150.0, "sf6_purity": 90.0}, "sf6_minus", 0),
@@ -127,17 +112,19 @@ BRANCHES = [
     ({"elec_room_max_temp": 29}, "elec_room_minus", 0), ({"elec_room_max_temp": 30}, "elec_room_minus", -4),  # *
     ({"in_vol": "A"}, "in_vol_minus", -16), ({"in_vol": "B"}, "in_vol_minus", -8),
     ({"capa_times_load": "A"}, "productivity_minus", -16), ({"capa_times_load": "D"}, "productivity_minus", -4),
-    ({"fire_spread": "A"}, "fire_spread_minus", -6),
+    ({"fire_spread": "A"}, "fire_spread_minus", -6), ({"fire_spread": "B"}, "fire_spread_minus", -3),  # B는 2026-12-07부터 -3
     ({"env_loc": "A"}, "env_minus", -6), ({"env_loc": "B"}, "env_minus", -3),
     ({"emerge_resp_pat": "A"}, "emerge_resp_minus", -6), ({"emerge_resp_pat": "D"}, "emerge_resp_minus", -1),
     ({"rep_cost": "A"}, "rep_cost_minus", -8), ({"rep_cost": "D"}, "rep_cost_minus", -2),
     ({"rep_time": "A"}, "rep_time_minus", -4), ({"rep_time": "D"}, "rep_time_minus", -1),
+    ({"cb_op_type": "A"}, "cb_op_type_minus", -8), ({"cb_op_type": "B"}, "cb_op_type_minus", -4),  # 2026-12-07
     ({"in_line_num": "A"}, "in_line_minus", -30), ({"in_line_num": "B"}, "in_line_minus", -15),  # *
     ({"ato": "N"}, "ato_minus", -30),  # *
     ({"reliability": "A"}, "reliability_minus", -16),
     ({"online_diag": "A"}, "online_diag_minus", -15), ({"online_diag": "C"}, "online_diag_minus", -5),
     ({"offline_diag": "N"}, "offline_diag_minus", -15), ({"tbm": "N"}, "tbm_minus", -12),  # *(tbm)
     ({"conn_rev": "N"}, "conn_rev_minus", -4), ({"leak_str": "N"}, "leak_str_minus", -4),
+    ({"oring_str": "A"}, "oring_str_minus", -4), ({"oring_str": "A"}, "dof_minus", -4),  # 2026-12-07
     ({"insul_str": "N"}, "insul_str_minus", -4), ({"vt_la_str": "N"}, "vt_la_minus", -3),
 ]
 
@@ -163,10 +150,10 @@ def test_aging_and_totals_at_30_years():
 
 def test_worst_case_scores_can_go_negative_and_are_kept():
     worst = _base_row(
-        in_line_num="A", ato="N", reliability="A", online_diag="A", offline_diag="N", tbm="N",
-        conn_rev="N", leak_str="N", insul_str="N", vt_la_str="N",
+        cb_op_type="A", in_line_num="A", ato="N", reliability="A", online_diag="A", offline_diag="N", tbm="N",
+        conn_rev="N", leak_str="N", oring_str="A", insul_str="N", vt_la_str="N",
     )
-    assert ef2_gis.calculate(worst)["dof"] == 100 - 133  # 원본대로 음수 그대로 저장(차트만 클램프)
+    assert ef2_gis.calculate(worst)["dof"] == 100 - 145  # 원본대로 음수 그대로 저장(차트만 클램프)
 
 
 def test_matches_reference_formulas(ref):
@@ -176,40 +163,37 @@ def test_matches_reference_formulas(ref):
     rows.append(_base_row(operation_start_time=date.today() - timedelta(days=45 * 365)))
     for row in rows:
         ours = ef2_gis.calculate(row)
-        theirs = _expected(ref, row)
+        theirs = _ref_calculate(ref, row)
         for name in CALC_NAMES:
             assert ours[name] == theirs[name], (name, row)
 
 
-def test_age_minus_is_added_to_electrical_unlike_reference(ref):
-    """원본은 age_minus를 계산만 하고 더하지 않는다 — 우리는 전기적 감점에 더해 PoF·전체 점수가 그만큼 내려간다."""
+def test_age_minus_is_added_to_electrical():
+    """ref_data/ 원본은 age_minus를 계산만 하고 더하지 않았다 — 우리는 전기적 감점에 더해 PoF·전체 점수가 그만큼 내려간다."""
     row = _base_row(operation_start_time=date.today() - timedelta(days=20 * 365))
-    ours, theirs = ef2_gis.calculate(row), _ref_calculate(ref, row)
-    assert ours["age_minus"] == theirs["age_minus"] == -20
-    assert theirs["gis_elec_minus"] == 0 and ours["gis_elec_minus"] == -20
+    ours = ef2_gis.calculate(row)
+    assert ours["age_minus"] == -20 and ours["gis_elec_minus"] == -20
     # 원본 PoF엔 경과연수가 없다 — 우리 PoF = 100 + 기계적 + (경과연수 -20) + 화학적
     assert ours["pof"] == round1(100 + ours["gis_mech_minus"] - 20 + ours["gis_chem_minus"])
     assert {"field": "age_minus", "label": "경과연수", "group": "전기적"} in ef2_gis.BREAKDOWN["pof"]
 
 
 def test_input_columns_match_reference_names(ref):
-    """원본 컬럼 목록에서 미사용으로 뺀 것만 빠지고, 이름·순서는 원본 그대로."""
-    assert [c["name"] for c in ef2_gis.INPUT_COLUMNS] == [
-        c["name"] for c in ref.INPUT_COLUMNS if c["name"] not in REMOVED_INPUTS
-    ]
-    assert CALC_NAMES == [c["name"] for c in ref.CALCULATED_COLUMNS if c["name"] not in REMOVED_CALCS]
+    """입력·계산 컬럼 이름과 순서가 기준 파일 그대로, 라벨도 같다(leak_str = 연간누기음강화)."""
+    assert [c["name"] for c in ef2_gis.INPUT_COLUMNS] == [c["name"] for c in ref.INPUT_COLUMNS]
+    assert {c["name"]: c["label"] for c in ef2_gis.INPUT_COLUMNS} == {c["name"]: c["label"] for c in ref.INPUT_COLUMNS}
+    assert CALC_NAMES == [c["name"] for c in ref.CALCULATED_COLUMNS]
     assert ef2_gis.IGNORED_COLUMNS == REMOVED_INPUTS
 
 
-def test_cb_op_char_over_no_longer_affects_score(ref):
-    """원본은 Y면 전기적 감점 -9 — 우리 계산은 입력에 Y가 있어도 무시하고 원본의 "N" 결과와 같다."""
-    row = _base_row(cb_op_char_over="Y")
-    ours = ef2_gis.calculate(row)
-    assert "cb_op_char_over_minus" not in ours
-    assert ours["gis_elec_minus"] == _ref_calculate(ref, row, "N")["gis_elec_minus"] == 0
-    assert _ref_calculate(ref, row, "Y")["gis_elec_minus"] == -9
-    assert ours["pof"] == 100
-    assert not any(item["field"] == "cb_op_char_over_minus" for item in ef2_gis.BREAKDOWN["pof"])
+def test_removed_inputs_no_longer_affect_score():
+    """CB 동작특성(옛 원본 Y면 -9)·차단기동작횟수(옛 원본 2000회 이상 -8)는 값이 있어도 무시한다."""
+    ours = ef2_gis.calculate(_base_row(cb_op_char_over="Y", cb_op_num=5000))
+    assert "cb_op_char_over_minus" not in ours and "cb_op_num_minus" not in ours
+    assert ours["gis_mech_minus"] == ours["gis_elec_minus"] == 0 and ours["pof"] == 100
+    fields = {item["field"] for items in ef2_gis.BREAKDOWN.values() for item in items}
+    assert not fields & {"cb_op_char_over_minus", "cb_op_num_minus"}
+    assert {"bush_cor_diag_minus", "cb_op_type_minus", "oring_str_minus"} <= fields
 
 
 def test_mock_rows_pass_import_validation_and_calculate():
@@ -272,22 +256,22 @@ async def test_import_rejects_out_of_range_values(session_factory, tmp_path, col
 
 
 async def test_import_skips_ignored_column_from_reference_style_file(session_factory, tmp_path):
-    """실제 파일은 원본 컬럼명대로라 cb_op_char_over가 들어 있다 — 저장하지 않고 건너뛴다(값이 이상해도)."""
+    """옛 양식 파일에는 cb_op_char_over·cb_op_num이 들어 있다 — 저장하지 않고 건너뛴다(값이 이상해도)."""
     rows = [ef2_gis.generate_input_row() for _ in range(3)]
     names = [c["name"] for c in ef2_gis.INPUT_COLUMNS]
     pos = names.index("cum_trip_current") + 1  # 원본 순서 위치
-    header = names[:pos] + ["cb_op_char_over"] + names[pos:]
+    header = ["cb_op_num"] + names[:pos] + ["cb_op_char_over"] + names[pos:]
     lines = ["\t".join(header)]
     for r, flag in zip(rows, ["Y", "N", "아무값"]):
         cells = [_fmt(r[n]) for n in names]
-        lines.append("\t".join(cells[:pos] + [flag] + cells[pos:]))
+        lines.append("\t".join(["12"] + cells[:pos] + [flag] + cells[pos:]))
     path = tmp_path / "ref_style.dat"
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
     async with session_factory() as session:
         result = await import_file(str(path), "EF2", session)
         assert result.ok, (result.file_errors, result.row_errors)
-        assert result.ignored_columns == ["cb_op_char_over"]
+        assert result.ignored_columns == ["cb_op_num", "cb_op_char_over"]
         assert result.unknown_columns == []
         assert await session.scalar(select(func.count()).select_from(EquipmentExtraAttribute)) == 0
         assert await count_type(session, "EF2") == 3
@@ -369,7 +353,7 @@ def test_drop_cb_op_char_over_migration_round_trip(tmp_path, monkeypatch):
     try:
         cfg = Config()
         cfg.set_main_option("script_location", str(BACKEND_DIR / "alembic"))
-        command.upgrade(cfg, "head")
+        command.upgrade(cfg, "a3d9e5f7c1b8")  # cb_op_num이 있던 마지막 버전(2026-12-07 전)
         assert "cb_op_char_over" not in columns("gis_operation")
         assert "cb_op_char_over_minus" not in columns("gis_score_detail")
         with sqlite3.connect(db_path) as conn:
@@ -384,7 +368,7 @@ def test_drop_cb_op_char_over_migration_round_trip(tmp_path, monkeypatch):
         assert "cb_op_char_over_minus" in columns("gis_score_detail")
 
         command.upgrade(cfg, "head")
-        assert "cb_op_char_over" not in columns("gis_operation")
+        assert not {"cb_op_char_over", "cb_op_num"} & columns("gis_operation")
         with sqlite3.connect(db_path) as conn:
             assert conn.execute("SELECT count(*) FROM gis_operation").fetchone() == (1,)
     finally:
@@ -403,7 +387,7 @@ def test_cum_trip_current_float_migration_round_trip(tmp_path, monkeypatch):
     try:
         cfg = Config()
         cfg.set_main_option("script_location", str(BACKEND_DIR / "alembic"))
-        command.upgrade(cfg, "head")
+        command.upgrade(cfg, "a3d9e5f7c1b8")  # cb_op_num이 있던 마지막 버전(2026-12-07 전)
         assert col_type() == "FLOAT"
         with sqlite3.connect(db_path) as conn:
             conn.execute(
@@ -434,3 +418,56 @@ async def test_import_accepts_decimal_cum_trip_current(session_factory, tmp_path
             .order_by(GisOperation.cum_trip_current)
         )).all()
         assert [tuple(r) for r in stored] == [(24.9, 0), (102.5, -12)]
+
+
+def test_gis_logic_revision_migration_round_trip(tmp_path, monkeypatch):
+    """2026-12-07 개정: 차단기동작횟수 삭제, 새 입력 3개는 기존 행에 값 없음(N/A), 새 감점 3개는 0으로 채운다."""
+    db_path = tmp_path / "gis_1207.db"
+    monkeypatch.setenv("DATABASE_URL", f"sqlite+aiosqlite:///{db_path.as_posix()}")
+    get_settings.cache_clear()
+
+    def columns(table):
+        with sqlite3.connect(db_path) as conn:
+            return {r[1]: r for r in conn.execute(f"PRAGMA table_info({table})")}
+
+    detail_cols = [c.name for c in GisScoreDetail.__table__.columns if c.name not in ("equipment_id", "computed_at", "today")]
+    old_detail_cols = [c for c in detail_cols if c not in ("bush_cor_diag_minus", "cb_op_type_minus", "oring_str_minus")]
+    old_detail_cols.append("cb_op_num_minus")
+    try:
+        cfg = Config()
+        cfg.set_main_option("script_location", str(BACKEND_DIR / "alembic"))
+        command.upgrade(cfg, "a3d9e5f7c1b8")
+        with sqlite3.connect(db_path) as conn:
+            conn.execute(
+                "INSERT INTO gis_operation (equipment_id, measured_at, op_type, cb_op_num, rated_trip_count,"
+                " cum_trip_current, load_percent, leakage_curr) VALUES (1, '2026-12-01', '공압식', 300, 1, 1.0, 1.0, 0.0)"
+            )
+            conn.execute("INSERT INTO gis_diagnosis (equipment_id, measured_at, part_dischar_pat, elec_room_max_temp)"
+                         " VALUES (1, '2026-12-01', 'N', 25)")
+            conn.execute(
+                f"INSERT INTO gis_score_detail (equipment_id, today, {', '.join(old_detail_cols)})"
+                f" VALUES (1, '2026-12-01', {', '.join('-1' for _ in old_detail_cols)})"
+            )
+
+        command.upgrade(cfg, "head")
+        assert "cb_op_num" not in columns("gis_operation") and "cb_op_num_minus" not in columns("gis_score_detail")
+        assert {"cb_op_type", "oring_str"} <= set(columns("gis_design_attribute"))
+        detail = columns("gis_score_detail")
+        for name in ("bush_cor_diag_minus", "cb_op_type_minus", "oring_str_minus"):
+            assert detail[name][3] == 1 and detail[name][4] is None  # NOT NULL, 기본값은 남기지 않음
+        with sqlite3.connect(db_path) as conn:
+            assert conn.execute("SELECT bush_cor_diag FROM gis_diagnosis").fetchall() == [(None,)]
+            assert conn.execute(
+                "SELECT bush_cor_diag_minus, cb_op_type_minus, oring_str_minus, load_minus FROM gis_score_detail"
+            ).fetchall() == [(0.0, 0.0, 0.0, -1.0)]
+
+        command.downgrade(cfg, "a3d9e5f7c1b8")  # 차단기동작횟수는 값 없이(N/A) 되살아난다
+        assert "bush_cor_diag" not in columns("gis_diagnosis")
+        with sqlite3.connect(db_path) as conn:
+            assert conn.execute("SELECT cb_op_num FROM gis_operation").fetchall() == [(None,)]
+            assert conn.execute("SELECT cb_op_num_minus FROM gis_score_detail").fetchall() == [(0.0,)]
+
+        command.upgrade(cfg, "head")
+        assert "cb_op_num" not in columns("gis_operation")
+    finally:
+        get_settings.cache_clear()

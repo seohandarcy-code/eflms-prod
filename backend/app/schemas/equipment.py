@@ -87,6 +87,48 @@ class ProjectionPoint(BaseModel):
 TypeDetail = Annotated[Union[Ef1Detail, Ef2Detail, Ef3Detail, Ef4Detail, Ef5Detail, Ef6Detail, Ef7Detail], Field(discriminator="ef_code")]
 
 
+class DiagnosisColumn(BaseModel):
+    name: str
+    label: str
+    dtype: str = "str"  # int / float / str / date — 그래프가 숫자(꺾은선)와 글자(상태 점)를 가른다
+
+
+class DiagnosisLimit(BaseModel):
+    value: float
+    op: Literal["gt", "ge", "le", "lt"]  # 초과 / 이상 / 이하 / 미만이면 감점
+    label: str
+
+
+class DiagnosisChart(BaseModel):
+    """이력 그래프 탭 하나 — 감점 기준선(숫자)·감점이 붙는 값(글자)은 유형 모듈 DIAGNOSIS_GROUPS의 charts(실제 계산과 대조됨)."""
+
+    field: str
+    label: str
+    kind: Literal["number", "category"]
+    limits: list[DiagnosisLimit] = []
+    bad: list[str] = []
+    note: str | None = None
+
+
+class DiagnosisEntry(BaseModel):
+    diag_date: date
+    values: dict[str, Any]
+    score: float | None = None  # 그 진단으로 계산한 감점(묶음의 score_field, EF3는 POF)
+    current: bool = False  # 지금 점수에 쓰는 진단
+
+
+class DiagnosisGroup(BaseModel):
+    """진단 이력 표 하나(Stage 24-1) — 유형 모듈 DIAGNOSIS_GROUPS의 묶음, 최근 진단일부터."""
+
+    key: str
+    label: str
+    date_label: str
+    score_label: str
+    columns: list[DiagnosisColumn]
+    entries: list[DiagnosisEntry]
+    charts: list[DiagnosisChart] = []
+
+
 class EquipmentDetail(BaseModel):
     equipment_id: int
     factory_code: str
@@ -99,6 +141,7 @@ class EquipmentDetail(BaseModel):
     score: ScoreSnapshotOut
     type_detail: TypeDetail
     projection: list[ProjectionPoint]
+    diagnosis_history: list[DiagnosisGroup] = []
 
 
 class TypeKPI(BaseModel):

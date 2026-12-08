@@ -22,6 +22,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.clock import now_kst_naive, today_kst
 from app.db.models import DataChange, DataChangeRow, Equipment, EquipmentExtraAttribute, ScoreSnapshot
 from app.equipment_types.registry import get_module
+from app.services import diagnosis_history
 from app.services.reference_data import calc_options, reference_specs
 
 KIND_LABEL = {
@@ -62,6 +63,8 @@ def _load_inputs_json(module, text: str | None) -> dict | None:
     out["_as_of"] = date.fromisoformat(raw["_as_of"]) if raw.get("_as_of") else None
     out["_dates"] = raw.get("_dates") or {}
     out["_extras"] = raw.get("_extras") or {}
+    if "_history" in raw:  # 진단 이력(Stage 24-1) — 이 기능 전 기록에는 없다
+        out["_history"] = raw["_history"]
     return out
 
 
@@ -125,17 +128,21 @@ async def _input_dates(session: AsyncSession, module, equipment_id: int) -> dict
 
 
 async def capture_equipment(session: AsyncSession, module, equipment_id: int) -> dict | None:
-    """되돌리기에 필요한 지금 값 — 입력 컬럼 + 점수 기준일(_as_of) + 입력 테이블 반영일(_dates) + 미등록 컬럼(_extras)."""
+    """되돌리기에 필요한 지금 값 — 입력 컬럼 + 점수 기준일(_as_of) + 입력 테이블 반영일(_dates) + 미등록 컬럼(_extras)
+    + 진단 이력(_history, 진단일 묶음이 있는 유형만 — Stage 24-1)."""
     load_inputs = getattr(module, "load_inputs", None)  # 최소 모듈(테스트 대역)은 없을 수 있다
     loaded = await load_inputs(session, equipment_id) if load_inputs else None
     if loaded is None:
         return None
     row, as_of = loaded
-    return input_values(module, row) | {
+    out = input_values(module, row) | {
         "_as_of": as_of,
         "_dates": await _input_dates(session, module, equipment_id),
         "_extras": await equipment_extras(session, equipment_id),
     }
+    if diagnosis_history.groups(module):
+        out["_history"] = diagnosis_history.snapshot(await diagnosis_history.stored_entries(session, module, equipment_id, row))
+    return out
 
 
 # ------------------------------------------------------------------ 기록
@@ -281,7 +288,8 @@ async def undo_blockers(session: AsyncSession, change: DataChange) -> dict:
 
 
 async def delete_equipment(session: AsyncSession, module, equipment_id: int) -> None:
-    """설비 한 대와 딸린 행을 지운다(점수 이력·변경 이력은 남긴다). commit하지 않는다."""
+    """설비 한 대와 딸린 행을 지운다(점수 이력·변경 이력은 남긴다, 진단 이력은 설비와 함께 지운다). commit하지 않는다."""
+    await diagnosis_history.delete_for(session, [equipment_id])
     for model in [*module.DOMAIN_TABLES, ScoreSnapshot, EquipmentExtraAttribute]:
         await session.execute(delete(model).where(model.equipment_id == equipment_id))
     await session.execute(delete(Equipment).where(Equipment.equipment_id == equipment_id))
@@ -302,6 +310,8 @@ async def _restore_equipment(session: AsyncSession, module, data: dict, options:
         values = {c: date.fromisoformat(v) if isinstance(v, str) else v for c, v in cols.items() if hasattr(model, c)}
         if values:
             await session.execute(update(model).where(model.equipment_id == eq_id).values(**values))
+    if "_history" in data:  # 진단 이력도 그때 값으로(이 기능 전 기록이면 건드리지 않는다)
+        await diagnosis_history.save(session, module, eq_id, diagnosis_history.from_snapshot(module, data["_history"]))
     await session.execute(delete(EquipmentExtraAttribute).where(EquipmentExtraAttribute.equipment_id == eq_id))
     for name, value in (data.get("_extras") or {}).items():
         session.add(EquipmentExtraAttribute(equipment_id=eq_id, column_name=name, value=value, source_file="되돌리기"))

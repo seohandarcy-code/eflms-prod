@@ -16,6 +16,10 @@
   어디에도 더하지 않는다. `gis_elec_minus`에 더해 PoF·전체 점수에 반영된다(사용 1년당 -1).
   노화는 차단기·절연물 고장확률 감점에도 반영되므로 두 가지가 함께 깎인다.
 - `cum_trip_current`(누적 차단 전류) int → float(2026-10-19, 실데이터에 소수값). 감점 기준은 같다.
+- **GIS 로직 개정(2026-12-07, 사용자 수정본 → `ref_data_revised/schema_eflms_gis.py`)**: 차단기동작횟수
+  `cb_op_num` 입력·감점 삭제(옛 파일에 있으면 `IGNORED_COLUMNS`로 건너뜀), 옥외부싱 자외선코로나진단
+  `bush_cor_diag`(전기적), 차단기조작방식 `cb_op_type`·O-Ring 재질강화 `oring_str`(DOF) 추가, 화재확산
+  A -6/B -3/C 0(전에는 B 0), `leak_str` 이름 "연간누기음강화". 이 날부터 대조 기준은 ref_data_revised다.
 - dtype "string" → "str" 통일
 - 임포트 허용값(choices/min/max/required) 추가 — 오류값이 계산에 조용히 0점으로 섞이는 것을 막는다.
   mock 생성기는 원본의 좁혀둔 범위를 그대로 쓰고, 생성값도 이 검증을 통과한다.
@@ -56,7 +60,7 @@ EF_CODE = "EF2"
 EF_NAME = "GIS"
 NAME_FIELD = "gis_name"
 # 원본 컬럼이지만 쓰지 않는 입력 — 실제 파일에 있어도 임포트가 저장하지 않고 건너뛴다(import_service).
-IGNORED_COLUMNS = ("cb_op_char_over",)
+IGNORED_COLUMNS = ("cb_op_char_over", "cb_op_num")
 DOMAIN_TABLES = [
     GisScoreDetail,
     GisOperation,
@@ -98,8 +102,6 @@ INPUT_COLUMNS = [
      "generator": lambda: random.choice([154000])},
     {"name": "op_type", "label": "조작방식", "dtype": "str", "required": True,
      "generator": lambda: random.choice(["공압식"])},
-    {"name": "cb_op_num", "label": "차단기동작횟수", "dtype": "int", "min": 0,
-     "generator": lambda: random.randint(0, 110)},
     {"name": "operation_start_time", "label": "가동년월", "dtype": "date",
      "generator": lambda: date(1999, 10, 1) + timedelta(days=random.randint(0, 7300))},
     {"name": "rated_trip_count", "label": "정격 차단 동작 횟수", "dtype": "int", "min": 0,
@@ -110,6 +112,8 @@ INPUT_COLUMNS = [
      "generator": lambda: random.randint(0, 1000) / 10},
     {"name": "leakage_curr", "label": "누설전류", "dtype": "float", "min": 0,
      "generator": lambda: random.randint(0, 1) / 1000},
+    {"name": "bush_cor_diag", "label": "옥외부싱자외선코로나진단", "dtype": "str", "choices": _ABC,
+     "generator": lambda: random.choice(_ABC)},
     # mock은 화학적 감점이 나오지 않게 "N"만 생성한다(2026-10-19, 사용자 결정 — 실데이터 Y는 그대로 -15).
     {"name": "part_dischar_pat", "label": "부분 방전 이상 패턴", "dtype": "str", "choices": _YN,
      "generator": lambda: "N"},
@@ -129,8 +133,8 @@ INPUT_COLUMNS = [
      "generator": lambda: random.choice(_ABC)},
     {"name": "capa_times_load", "label": "생산영향성", "dtype": "str", "choices": _A_TO_E,
      "generator": lambda: random.choice(_A_TO_E)},
-    {"name": "fire_spread", "label": "화재확산", "dtype": "str", "choices": ["A", "B"],
-     "generator": lambda: random.choice(["A", "B"])},
+    {"name": "fire_spread", "label": "화재확산", "dtype": "str", "choices": _ABC,
+     "generator": lambda: random.choice(_ABC)},
     {"name": "env_loc", "label": "환경_위치", "dtype": "str", "choices": _ABC,
      "generator": lambda: random.choice(_ABC)},
     {"name": "emerge_resp_pat", "label": "비상대응시간", "dtype": "str", "choices": _A_TO_E,
@@ -139,6 +143,8 @@ INPUT_COLUMNS = [
      "generator": lambda: random.choice(_A_TO_E)},
     {"name": "rep_time", "label": "정상화기간", "dtype": "str", "choices": _A_TO_E,
      "generator": lambda: random.choice(_A_TO_E)},
+    {"name": "cb_op_type", "label": "차단기조작방식", "dtype": "str", "choices": _ABC,
+     "generator": lambda: random.choice(_ABC)},
     {"name": "in_line_num", "label": "인입선로", "dtype": "str", "choices": _ABC,
      "generator": lambda: random.choice(["C"])},
     {"name": "ato", "label": "ato 구성", "dtype": "str", "choices": _YN,
@@ -153,8 +159,10 @@ INPUT_COLUMNS = [
      "generator": lambda: random.choice(["Y"])},
     {"name": "conn_rev", "label": "도체접속구조개선", "dtype": "str", "choices": _YN,
      "generator": lambda: random.choice(_YN)},
-    {"name": "leak_str", "label": "가스기밀강화", "dtype": "str", "choices": _YN,
+    {"name": "leak_str", "label": "연간누기음강화", "dtype": "str", "choices": _YN,
      "generator": lambda: random.choice(_YN)},
+    {"name": "oring_str", "label": "O-Ring재질강화여부", "dtype": "str", "choices": ["A", "B"],
+     "generator": lambda: random.choice(["A", "B"])},
     {"name": "insul_str", "label": "절연스펙강화", "dtype": "str", "choices": _YN,
      "generator": lambda: random.choice(_YN)},
     {"name": "vt_la_str", "label": "부품신뢰성강화", "dtype": "str", "choices": _YN,
@@ -169,17 +177,9 @@ def generate_input_row() -> dict:
 # ------------------------------------------------------------------
 # 2. CALCULATED COLUMNS (원본 공식 그대로)
 # ------------------------------------------------------------------
-def cb_op_num_minus_cal(row):
-    s = row["cb_op_num"]
-    if s >= 2000: return -8
-    if s >= 1000: return -6
-    if s >= 500: return -4
-    if s >= 300: return -2
-    return 0
-
-
 def gis_mech_minus_cal(row):
-    return row["cb_op_num_minus"] + row["cb_stat_minus"] + row["insul_stat_minus"]
+    # 차단기동작횟수 감점은 2026-12-07 개정으로 빠졌다.
+    return row["cb_stat_minus"] + row["insul_stat_minus"]
 
 
 def rated_trip_count_minus_cal(row):
@@ -213,12 +213,17 @@ def leakage_curr_minus_cal(row):
     return 0
 
 
+def bush_cor_diag_minus_cal(row):
+    return _grade(row["bush_cor_diag"], {"A": -6, "B": -3, "C": 0})
+
+
 def gis_elec_minus_cal(row):
     # 원본과 다른 점 두 가지(2026-10-19, 모듈 docstring): cb_op_char_over_minus는 미사용으로 빼고,
-    # 원본이 합산하지 않는 age_minus(경과연수)를 더한다.
+    # 원본이 합산하지 않는 age_minus(경과연수)를 더한다. 옥외부싱 코로나진단은 2026-12-07 추가.
     return (
         row["rated_trip_count_minus"] + row["cum_trip_current_minus"]
         + row["load_minus"] + row["leakage_curr_minus"] + row["age_minus"]
+        + row["bush_cor_diag_minus"]
     )
 
 
@@ -270,7 +275,7 @@ def productivity_minus_cal(row):
 
 
 def fire_spread_minus_cal(row):
-    return _grade(row["fire_spread"], {"A": -6, "B": 0})
+    return _grade(row["fire_spread"], {"A": -6, "B": -3, "C": 0})
 
 
 def env_minus_cal(row):
@@ -295,6 +300,10 @@ def cof_minus_cal(row):
         + row["env_minus"] + row["emerge_resp_minus"] + row["rep_cost_minus"]
         + row["rep_time_minus"]
     )
+
+
+def cb_op_type_minus_cal(row):
+    return _grade(row["cb_op_type"], {"A": -8, "B": -4, "C": 0})
 
 
 def in_line_minus_cal(row):
@@ -329,6 +338,10 @@ def leak_str_minus_cal(row):
     return _grade(row["leak_str"], {"Y": 0, "N": -4})
 
 
+def oring_str_minus_cal(row):
+    return _grade(row["oring_str"], {"A": -4, "B": 0})
+
+
 def insul_str_minus_cal(row):
     return _grade(row["insul_str"], {"Y": 0, "N": -4})
 
@@ -339,10 +352,10 @@ def vt_la_minus_cal(row):
 
 def dof_minus_cal(row):
     return (
-        row["in_line_minus"] + row["ato_minus"] + row["reliability_minus"]
+        row["cb_op_type_minus"] + row["in_line_minus"] + row["ato_minus"] + row["reliability_minus"]
         + row["online_diag_minus"] + row["offline_diag_minus"] + row["tbm_minus"]
-        + row["conn_rev_minus"] + row["leak_str_minus"] + row["insul_str_minus"]
-        + row["vt_la_minus"]
+        + row["conn_rev_minus"] + row["leak_str_minus"] + row["oring_str_minus"]
+        + row["insul_str_minus"] + row["vt_la_minus"]
     )
 
 
@@ -351,7 +364,6 @@ CALCULATED_COLUMNS = [
     {"name": "today", "formula": lambda row: row["_as_of"]},
     {"name": "operation_year", "formula": lambda row: round1((row["today"] - row["operation_start_time"]).days / 365)},
     {"name": "age_minus", "formula": lambda row: -row["operation_year"]},
-    {"name": "cb_op_num_minus", "formula": cb_op_num_minus_cal},
     {"name": "cb_op_year", "formula": lambda row: row["operation_year"]},
     {"name": "cb_stat", "formula": lambda row: math.e ** (-1 * ((row["operation_year"] / 72) ** 3.21))},
     {"name": "cb_stat_minus", "formula": lambda row: (row["cb_stat"] - 1) * 100 * 1},
@@ -363,6 +375,7 @@ CALCULATED_COLUMNS = [
     {"name": "cum_trip_current_minus", "formula": cum_trip_current_minus_cal},
     {"name": "load_minus", "formula": load_minus_cal},
     {"name": "leakage_curr_minus", "formula": leakage_curr_minus_cal},
+    {"name": "bush_cor_diag_minus", "formula": bush_cor_diag_minus_cal},
     {"name": "gis_elec_minus", "formula": gis_elec_minus_cal},
     {"name": "part_dischar_minus", "formula": part_dischar_minus_cal},
     {"name": "sf6_minus", "formula": sf6_minus_cal},
@@ -379,6 +392,7 @@ CALCULATED_COLUMNS = [
     {"name": "rep_time_minus", "formula": rep_time_minus_cal},
     {"name": "cof_minus", "formula": cof_minus_cal},
     {"name": "cof", "formula": lambda row: 100 + row["cof_minus"]},
+    {"name": "cb_op_type_minus", "formula": cb_op_type_minus_cal},
     {"name": "in_line_minus", "formula": in_line_minus_cal},
     {"name": "ato_minus", "formula": ato_minus_cal},
     {"name": "reliability_minus", "formula": reliability_minus_cal},
@@ -387,6 +401,7 @@ CALCULATED_COLUMNS = [
     {"name": "tbm_minus", "formula": tbm_minus_cal},
     {"name": "conn_rev_minus", "formula": conn_rev_minus_cal},
     {"name": "leak_str_minus", "formula": leak_str_minus_cal},
+    {"name": "oring_str_minus", "formula": oring_str_minus_cal},
     {"name": "insul_str_minus", "formula": insul_str_minus_cal},
     {"name": "vt_la_minus", "formula": vt_la_minus_cal},
     {"name": "dof_minus", "formula": dof_minus_cal},
@@ -416,7 +431,6 @@ async def ingest_domain(row: dict, equipment_id: int, session: AsyncSession) -> 
             equipment_id=equipment_id,
             measured_at=row["today"],
             op_type=row["op_type"],
-            cb_op_num=row["cb_op_num"],
             rated_trip_count=row["rated_trip_count"],
             cum_trip_current=row["cum_trip_current"],
             load_percent=row["load_percent"],
@@ -429,6 +443,7 @@ async def ingest_domain(row: dict, equipment_id: int, session: AsyncSession) -> 
             measured_at=row["today"],
             part_dischar_pat=row["part_dischar_pat"],
             elec_room_max_temp=row["elec_room_max_temp"],
+            bush_cor_diag=row["bush_cor_diag"],
         )
     )
     await session.merge(
@@ -465,7 +480,9 @@ async def ingest_domain(row: dict, equipment_id: int, session: AsyncSession) -> 
             offline_diag=row["offline_diag"],
             tbm=row["tbm"],
             conn_rev=row["conn_rev"],
+            cb_op_type=row["cb_op_type"],
             leak_str=row["leak_str"],
+            oring_str=row["oring_str"],
             insul_str=row["insul_str"],
             vt_la_str=row["vt_la_str"],
         )
@@ -489,13 +506,13 @@ async def ingest_scores(row: dict, equipment_id: int, session: AsyncSession) -> 
 # age_minus는 전기적 감점에 합산하므로(2026-10-19) 전기적 그룹에 둔다.
 BREAKDOWN = {
     "pof": [
-        {"field": "cb_op_num_minus", "label": "차단기 동작횟수", "group": "기계적"},
         {"field": "cb_stat_minus", "label": "차단기 고장확률", "group": "기계적"},
         {"field": "insul_stat_minus", "label": "절연물 고장확률", "group": "기계적"},
         {"field": "rated_trip_count_minus", "label": "정격차단 동작횟수", "group": "전기적"},
         {"field": "cum_trip_current_minus", "label": "누적차단전류", "group": "전기적"},
         {"field": "load_minus", "label": "부하율", "group": "전기적"},
         {"field": "leakage_curr_minus", "label": "누설전류", "group": "전기적"},
+        {"field": "bush_cor_diag_minus", "label": "옥외부싱 코로나진단", "group": "전기적"},
         {"field": "age_minus", "label": "경과연수", "group": "전기적"},
         {"field": "part_dischar_minus", "label": "부분방전", "group": "화학적"},
         {"field": "sf6_minus", "label": "SF6 가스", "group": "화학적"},
@@ -511,6 +528,7 @@ BREAKDOWN = {
         {"field": "rep_time_minus", "label": "정상화기간"},
     ],
     "dof": [
+        {"field": "cb_op_type_minus", "label": "차단기조작방식"},
         {"field": "in_line_minus", "label": "인입선로"},
         {"field": "ato_minus", "label": "ATO 구성"},
         {"field": "reliability_minus", "label": "공급신뢰도"},
@@ -518,7 +536,8 @@ BREAKDOWN = {
         {"field": "offline_diag_minus", "label": "오프라인진단"},
         {"field": "tbm_minus", "label": "TBM 실시"},
         {"field": "conn_rev_minus", "label": "도체접속구조개선"},
-        {"field": "leak_str_minus", "label": "가스기밀강화"},
+        {"field": "leak_str_minus", "label": "연간누기음강화"},
+        {"field": "oring_str_minus", "label": "O-Ring 재질강화"},
         {"field": "insul_str_minus", "label": "절연스펙강화"},
         {"field": "vt_la_minus", "label": "부품신뢰성강화"},
     ],
@@ -536,8 +555,6 @@ _YN_DOF = [
 ]
 FORMULA_DOCS = [
     # POF — 기계적
-    fd.steps("cb_op_num_minus", "cb_op_num", [(2000, -8), (1000, -6), (500, -4), (300, -2)], op="ge",
-             var_label="차단기동작횟수", unit="회"),
     fd.expr(
         "cb_stat_minus", fd.weibull_tex("72", "3.21", "1"), inputs=["operation_start_time"],
         symbols=[{"sym": "t", "label": "사용년수"}, {"sym": "η, β", "label": "와이블 척도 72년 · 형상 3.21"}],
@@ -565,6 +582,7 @@ FORMULA_DOCS = [
             fd.example("345kV · 1.2 → −6", -6.0, voltage=345000, leakage_curr=1.2),
         ],
     ),
+    fd.mapping("bush_cor_diag_minus", "bush_cor_diag", {"A": -6, "B": -3, "C": 0}),
     fd.age_item(),
     # POF — 화학적
     fd.mapping("part_dischar_minus", "part_dischar_pat", {"Y": -15, "N": 0}),
@@ -595,30 +613,48 @@ FORMULA_DOCS = [
     # COF
     fd.mapping("in_vol_minus", "in_vol", {"A": -16, "B": -8, "C": 0}),
     fd.mapping("productivity_minus", "capa_times_load", {"A": -16, "B": -12, "C": -8, "D": -4, "E": 0}),
-    fd.mapping("fire_spread_minus", "fire_spread", {"A": -6, "B": 0}),
+    fd.mapping("fire_spread_minus", "fire_spread", {"A": -6, "B": -3, "C": 0}),
     fd.mapping("env_minus", "env_loc", {"A": -6, "B": -3, "C": 0}),
     fd.mapping("emerge_resp_minus", "emerge_resp_pat", {"A": -6, "B": -4, "C": -2, "D": -1, "E": 0}),
     fd.mapping("rep_cost_minus", "rep_cost", {"A": -8, "B": -6, "C": -4, "D": -2, "E": 0}),
     fd.mapping("rep_time_minus", "rep_time", {"A": -4, "B": -3, "C": -2, "D": -1, "E": 0}),
     # DOF
+    fd.mapping("cb_op_type_minus", "cb_op_type", {"A": -8, "B": -4, "C": 0}),
     fd.mapping("in_line_minus", "in_line_num", {"A": -30, "B": -15, "C": 0}),
     fd.mapping("ato_minus", "ato", {"N": -30, "Y": 0}),
     fd.mapping("reliability_minus", "reliability", {"A": -16, "B": 0}),
     fd.mapping("online_diag_minus", "online_diag", {"A": -15, "B": -10, "C": -5, "D": 0}),
     *(fd.mapping(field, var, {"N": minus, "Y": 0}) for field, var, minus in _YN_DOF),
+    fd.mapping("oring_str_minus", "oring_str", {"A": -4, "B": 0}),
 ]
 FORMULA_NOTES = [
     "경과연수는 원본에서 합산하지 않던 항목으로, 이 시스템은 전기적 감점에 더합니다(2026-10-19 결정). 차단기·절연물 고장확률도 사용년수로 커집니다.",
 ]
 
+# 진단 이력(Stage 24-1, app/services/diagnosis_history.py) — SF6 분석은 진단일별로 쌓고 가장 최근 진단으로 점수를 낸다.
+DIAGNOSIS_GROUPS = [
+    {"key": "sf6", "label": "SF6 가스 분석", "date": "sf6_diag_time",
+     "fields": ["sf6_so2", "sf6_leak", "sf6_h2o", "sf6_purity"], "score_field": "sf6_minus", "score_label": "SF6 감점",
+     # 이력 그래프 탭(순서대로)과 감점 기준선 — tests/test_diagnosis_history.py가 기준선 위·아래를 실제 계산으로 확인한다
+     "charts": {
+         "sf6_h2o": {"limits": [{"value": 150, "op": "gt", "label": "150 초과 −10"},
+                                {"value": 300, "op": "gt", "label": "300 초과 −15"}]},
+         "sf6_purity": {"limits": [{"value": 95, "op": "le", "label": "95 이하 −15"}],
+                        "note": "수분 150 초과일 때만 판정", "given": {"sf6_h2o": 200}},
+         "sf6_so2": {"limits": [{"value": 1, "op": "ge", "label": "1 이상 −20"}]},
+         "sf6_leak": {"bad": ["있음"]},
+     }},
+]
+
 _DOMAIN_MODELS = (GisOperation, GisDiagnosis, GisSf6Reading, GisConsequenceAttribute, GisDesignAttribute, GisScoreDetail)
 # 입력 컬럼 이름 = 테이블 컬럼 이름인 항목(원본 → DB 그대로 저장)
 _SAME_NAME_INPUTS = {
-    GisOperation: ("op_type", "cb_op_num", "rated_trip_count", "cum_trip_current", "load_percent", "leakage_curr"),
-    GisDiagnosis: ("part_dischar_pat", "elec_room_max_temp"),
+    GisOperation: ("op_type", "rated_trip_count", "cum_trip_current", "load_percent", "leakage_curr"),
+    GisDiagnosis: ("part_dischar_pat", "elec_room_max_temp", "bush_cor_diag"),
     GisSf6Reading: ("sf6_so2", "sf6_leak", "sf6_h2o", "sf6_purity"),
     GisConsequenceAttribute: ("in_vol", "capa_times_load", "fire_spread", "env_loc", "emerge_resp_pat", "rep_cost", "rep_time"),
-    GisDesignAttribute: ("in_line_num", "ato", "reliability", "online_diag", "offline_diag", "tbm", "conn_rev", "leak_str", "insul_str", "vt_la_str"),
+    GisDesignAttribute: ("in_line_num", "ato", "reliability", "online_diag", "offline_diag", "tbm", "conn_rev", "leak_str", "insul_str", "vt_la_str",
+                         "cb_op_type", "oring_str"),
 }
 
 

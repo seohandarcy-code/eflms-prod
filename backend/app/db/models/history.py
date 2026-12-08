@@ -64,3 +64,20 @@ class DataChangeRow(Base):
     action: Mapped[str] = mapped_column(String(16))  # insert / update / delete
     before: Mapped[str | None] = mapped_column(Text, nullable=True)  # JSON — 바뀌기 전 입력값(+ _as_of, _extras)
     after: Mapped[str | None] = mapped_column(Text, nullable=True)  # JSON — 바뀐 뒤 입력값
+
+
+class DiagnosisHistory(Base):
+    """진단 이력(Stage 24-1, 2026-12-07) — 진단일이 있는 입력 묶음(유형 모듈의 DIAGNOSIS_GROUPS, 예: EF2 SF6)을
+    진단일별로 쌓는다. 점수는 가장 최근 진단일 값으로 계산하고(그 값이 유형 입력 테이블의 현재값), 옛 진단은 여기에만 남는다.
+    설비에 딸린 데이터라 equipment_id(FK)로 묶고 설비를 지우거나 교체하면 함께 지운다(app/services/diagnosis_history.py).
+    """
+
+    __tablename__ = "diagnosis_history"
+    __table_args__ = (UniqueConstraint("equipment_id", "group_key", "diag_date", name="uq_diagnosis_history_date"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    equipment_id: Mapped[int] = mapped_column(ForeignKey("equipment.equipment_id"), index=True)
+    group_key: Mapped[str] = mapped_column(String(32))  # 모듈 DIAGNOSIS_GROUPS의 key(예: sf6, dga, furan, condition)
+    diag_date: Mapped[date] = mapped_column(Date)
+    values_json: Mapped[str] = mapped_column(Text)  # 그 진단의 입력값 {컬럼: 값}(JSON, 날짜는 ISO 문자열)
+    recorded_at: Mapped[datetime] = mapped_column(DateTime)

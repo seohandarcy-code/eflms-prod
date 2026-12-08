@@ -40,7 +40,7 @@ const EF1_EVIDENCE: Record<string, (d: Ef1TypeDetail) => string> = {
   dga_minus: (d) => `TCG ${na(d.score_detail.dga_tcg, { unit: "ppm" })} · 판정 ${na(d.score_detail.dga_diag)}`,
   load_minus: (d) => `부하율 ${na(d.load.load_percent, { unit: "%" })}`,
   temp_minus: (d) => `권선 최고온도 ${na(d.load.coil_max_temp, { unit: "℃" })}`,
-  dielec_str_te_minus: (d) => `절연내력 평균 ${na(d.score_detail.dielec_str_te_avg, { unit: "kV" })} · 판정 ${na(d.score_detail.dielec_str_te_diag)}`,
+  dielec_str_te_minus: (d) => `절연내력 평균 ${na(d.dielectric.dielec_str_te_avg, { unit: "kV" })} · 판정 ${na(d.score_detail.dielec_str_te_diag)}`,
   acid_measure_minus: (d) => `산가도 판정 ${na(d.score_detail.acid_measure_desc)}`,
   moisture_minus: (d) => `수분 판정 ${na(d.score_detail.moisture_desc)}`,
   furan_minus: (d) =>
@@ -77,13 +77,13 @@ const EF1_EVIDENCE: Record<string, (d: Ef1TypeDetail) => string> = {
 };
 
 const EF2_EVIDENCE: Record<string, (d: Ef2TypeDetail) => string> = {
-  cb_op_num_minus: (d) => `차단기 동작횟수 ${na(d.operation.cb_op_num, { unit: "회" })}`,
   cb_stat_minus: (d) => `사용 ${na(d.score_detail.cb_op_year, { unit: "년" })} · 차단기 상태점수 ${na(d.score_detail.cb_stat, { digits: 3 })}`,
   insul_stat_minus: (d) => `사용 ${na(d.score_detail.insul_year, { unit: "년" })} · 절연물 상태점수 ${na(d.score_detail.insul_stat, { digits: 3 })}`,
   rated_trip_count_minus: (d) => `정격차단 동작 ${na(d.operation.rated_trip_count, { unit: "회" })}`,
   cum_trip_current_minus: (d) => `누적차단전류 ${na(d.operation.cum_trip_current)}`,
   load_minus: (d) => `부하율 ${na(d.operation.load_percent, { unit: "%" })}`,
   leakage_curr_minus: (d) => `누설전류 ${na(d.operation.leakage_curr)}`,
+  bush_cor_diag_minus: (d) => `옥외부싱 코로나진단 등급 ${na(d.diagnosis.bush_cor_diag)}`,
   age_minus: (d) => `경과연수 ${na(d.score_detail.operation_year, { unit: "년차" })}`,
   part_dischar_minus: (d) => `부분방전 이상패턴 ${na(d.diagnosis.part_dischar_pat)}`,
   sf6_minus: (d) => `SO2 ${na(d.sf6.sf6_so2)} · 누기 ${na(d.sf6.sf6_leak)} · 수분 ${na(d.sf6.sf6_h2o)} · 순도 ${na(d.sf6.sf6_purity, { unit: "%" })}`,
@@ -97,6 +97,7 @@ const EF2_EVIDENCE: Record<string, (d: Ef2TypeDetail) => string> = {
   rep_cost_minus: (d) => `사고복구비용 등급 ${na(d.consequence.rep_cost)}`,
   rep_time_minus: (d) => `정상화기간 등급 ${na(d.consequence.rep_time)}`,
 
+  cb_op_type_minus: (d) => `차단기조작방식 등급 ${na(d.design.cb_op_type)}`,
   in_line_minus: (d) => `인입선로 등급 ${na(d.design.in_line_num)}`,
   ato_minus: (d) => `ATO 구성 ${na(d.design.ato)}`,
   reliability_minus: (d) => `공급신뢰도 등급 ${na(d.design.reliability)}`,
@@ -104,7 +105,8 @@ const EF2_EVIDENCE: Record<string, (d: Ef2TypeDetail) => string> = {
   offline_diag_minus: (d) => `오프라인진단 ${na(d.design.offline_diag)}`,
   tbm_minus: (d) => `TBM 실시 ${na(d.design.tbm)}`,
   conn_rev_minus: (d) => `도체접속구조개선 ${na(d.design.conn_rev)}`,
-  leak_str_minus: (d) => `가스기밀강화 ${na(d.design.leak_str)}`,
+  leak_str_minus: (d) => `연간누기음강화 ${na(d.design.leak_str)}`,
+  oring_str_minus: (d) => `O-Ring 재질강화 등급 ${na(d.design.oring_str)}`,
   insul_str_minus: (d) => `절연스펙강화 ${na(d.design.insul_str)}`,
   vt_la_minus: (d) => `부품신뢰성강화 ${na(d.design.vt_la_str)}`,
 };

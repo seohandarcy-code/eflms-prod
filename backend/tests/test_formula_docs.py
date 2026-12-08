@@ -83,7 +83,7 @@ def test_payload_shapes_for_other_types():
     """비교 방식(이상/초과)·판정 기준표·숫자 등급(문자로 표시)·감점 항목 이름이 계산 컬럼과 다른 항목."""
     ef1 = {i["field"]: i for a in fd.build_payload(ef1_transformer)["axes"] for i in a["items"]}
     assert ef1["moisture_minus"]["bands"] == [{"value": 50, "op": "gt", "minus": -8}, {"value": 40, "op": "ge", "minus": -4}]
-    assert ef1["dga_minus"]["summed"] is False and ef1["dga_minus"]["table"]["columns"][0] == "가스(ppm)"
+    assert ef1["dga_minus"]["summed"] is True and ef1["dga_minus"]["table"]["columns"][0] == "가스(ppm)"
     assert ef1["first_voltage_minus"]["inputs"] == [{"name": "voltage", "label": "전압"}]
     ef7 = {i["field"]: i for a in fd.build_payload(ef7_battery)["axes"] for i in a["items"]}
     assert ef7["model_gen_minus"]["table"][0] == {"value": "2", "minus": -12}

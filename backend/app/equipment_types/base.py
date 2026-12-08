@@ -29,6 +29,9 @@ class EquipmentTypeModule(Protocol):
     # 선언하지 않으면 빈 튜플로 취급한다(import_service가 getattr로 읽음). 예: EF2 cb_op_char_over.
     # (선택) REFERENCE_TABLES — 계산에 쓰는 설비 밖의 표(EF7 방전이력·온도감소계수, Stage 15-0). 선언한 유형은
     # calculate(row, reference={표 이름: [행 dict]})로 표를 받는다. 형식·운영은 app/services/reference_data.py.
+    # (선택) DIAGNOSIS_GROUPS — 진단일이 있는 입력 묶음(EF1 DGA·Furan, EF2 SF6, EF3 설비상태, Stage 24-1). 선언한 유형은
+    # 같은 설비를 진단일별로 여러 줄 넣을 수 있고, 진단일별 이력을 쌓아 가장 최근 진단으로 점수를 낸다.
+    # 형식·규칙은 app/services/diagnosis_history.py.
 
     def generate_input_row(self) -> dict: ...
 

@@ -62,6 +62,8 @@ async def run(path: str, ef_code: str, replace: bool, check: bool = False) -> bo
             print(f"  미등록 컬럼 {len(result.unknown_columns)}개(equipment_extra_attribute에 보관 예정): {', '.join(result.unknown_columns)}")
     elif result.ok:
         print(f"[완료] {result.imported_rows}/{result.total_rows}건 임포트 성공")
+        if result.history_notes:
+            print("  (진단일별로 여러 줄인 설비는 설비 한 대로 셉니다 — 진단 이력 안내 참고)")
         if result.unchanged_rows:
             print(f"  지금과 값이 같은 {result.unchanged_rows}건은 반영하지 않음(진단 데이터 반영일 그대로, 점수만 다시 계산)")
         if result.change_id:
@@ -80,6 +82,11 @@ async def run(path: str, ef_code: str, replace: bool, check: bool = False) -> bo
         print(f"  사용 안 하는 컬럼(무시, 저장 안 함): {', '.join(result.ignored_columns)}")
     for warning in [*result.reference_warnings, *result.warnings]:
         print(f"  [경고] {warning}")
+    # 진단 이력(Stage 24-1) — 같은 설비 여러 줄은 설비 한 대로 반영하고 진단일별 이력을 쌓는다
+    for note in result.history_notes[:30]:
+        print(f"  [진단 이력] {note}")
+    if len(result.history_notes) > 30:
+        print(f"  [진단 이력] 외 {len(result.history_notes) - 30}건")
     if result.ok and result.na_values:
         detail = ", ".join(f"{name} {count}건" for name, count in result.na_values.items())
         print(f"  N/A {sum(result.na_values.values())}칸 → 값 없음(null)으로 저장, 해당 항목 감점 0: {detail}")

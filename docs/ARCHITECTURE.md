@@ -42,6 +42,7 @@
 
 ### 참고표 — 계산에 쓰는 설비 밖의 표 (Stage 15-0, 2026-11-16 사용자 결정)
 
+- 진단일이 있는 입력 묶음(EF1 DGA·Furan, EF2 SF6, EF3 설비상태)은 모듈의 선택 항목 `DIAGNOSIS_GROUPS`로 선언한다(Stage 24-1) — 같은 설비를 진단일별로 여러 줄 넣을 수 있고, 공통 표 `diagnosis_history`에 진단일별 이력을 쌓아 가장 최근 진단으로 점수를 낸다. 유형 입력 테이블은 현재값 그대로라 새 유형도 선언만 하면 된다(`app/services/diagnosis_history.py`, `docs/DATA_DICTIONARY.md` "진단 이력").
 - 대부분의 유형은 입력 한 행만으로 계산하지만, EF7(배터리)은 사업장별 방전이력과 년차별 온도감소계수 표를 함께 읽는다. 이런 유형은 모듈에 선택 항목 `REFERENCE_TABLES`(표 이름 → 모델·컬럼·검증·같은 행 판정 열쇠·목업 행)를 선언하고, `calculate(row, as_of=None, reference=None)`로 표 내용을 받는다. 참고표 테이블은 `equipment_id`가 없는 독립 테이블이다.
 - 계산기를 부르는 곳(임포트 `import_service`, 시드 `seed.seed_type`, 예측 그래프 `equipment_service._projection`, 참고표 재계산)은 `app/services/reference_data.calc_options(session, module)`를 펼쳐 넘긴다 — 참고표가 없는 유형은 빈 dict라 EF1~EF6 동작은 그대로다(공통 코드 예외 — 사용자 승인). 참고표가 필요한 유형은 `reference`를 빠뜨리면 조용히 0으로 계산하지 않고 오류를 낸다.
 - 운영(`app/services/reference_service.py`, CLI `app.db.import_reference` / `app.db.reset_reference`): 설비 파일과 같은 규칙으로 넣기(같은 행 갱신·새 행 추가) / `--replace` / `--check` / 리셋. 참고표가 바뀌면 같은 트랜잭션에서 그 유형 설비를 `load_inputs` → `calculate(as_of=저장 기준일)` → `save_scores`(점수만, Stage 21-1)로 다시 계산한다. 빈 표는 원본 수식대로 0이고 경고만 낸다.

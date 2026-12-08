@@ -16,6 +16,11 @@
 값 없음 표기(`N/A`·`n/a`·`#N/A`)는 null로 저장한다 — 계산에서 그 항목은 감점 0(app/equipment_types/na.py).
 단 설비를 식별하거나 공통 테이블에 필수인 컬럼(사업장·설비유형·설비명·가동년월·전압)은 N/A를 거부한다.
 빈 칸은 실수로 빠뜨린 값일 수 있어 지금처럼 오류다(Stage 11, 2026-10-29 결정).
+
+진단 이력(Stage 24-1): 진단일 묶음(`DIAGNOSIS_GROUPS`)을 선언한 유형은 같은 설비를 진단일만 다르게 여러 줄 넣을 수
+있다 — 설비마다 한 행으로 모아(진단이 아닌 항목은 진단일이 가장 최근인 줄, 진단 묶음은 DB 이력까지 합쳐 가장 최근 진단)
+계산·저장하고, 진단일별 이력을 diagnosis_history에 쌓는다(app/services/diagnosis_history.py). 선언하지 않은 유형은
+지금처럼 같은 설비 두 줄을 거부한다.
 """
 from __future__ import annotations
 
@@ -32,7 +37,7 @@ from app.db.models import Equipment, EquipmentExtraAttribute
 from app.equipment_types.na import is_na_token
 from app.equipment_types.registry import UnknownEquipmentTypeError, get_module
 from app.services.dataset_service import count_type, reset_type
-from app.services import change_service, job_lock
+from app.services import change_service, diagnosis_history, job_lock
 from app.services.ingest import ingest_row, save_scores
 from app.services.reference_data import calc_options, empty_reference_warnings, scope_warnings
 
@@ -151,6 +156,8 @@ class ImportResult:
     unchanged_row_numbers: list[int] = field(default_factory=list)
     change_id: int | None = None  # 기록된 변경 이력 번호(바뀐 행이 없으면 None)
     warnings: list[str] = field(default_factory=list)  # 유형별 데이터 경고(모듈 import_warnings 훅 — 예: EF1 Furan 진단일)
+    # 진단 이력 안내(Stage 24-1) — 여러 줄로 넣은 설비·옛 진단이라 이력에만 더해지는 경우, 점수에 쓰는 진단일
+    history_notes: list[str] = field(default_factory=list)
 
     @property
     def ok(self) -> bool:
@@ -246,6 +253,7 @@ async def import_file(
     result.total_rows = len(raw_rows)
 
     # 1) 전체 행 검증 먼저 — 하나라도 오류가 있으면 DB에 아무것도 반영하지 않는다.
+    has_groups = bool(diagnosis_history.groups(module))
     parsed_rows: list[tuple[int, dict]] = []
     extras_per_row: list[dict[str, str]] = []
     first_row_of: dict[tuple, int] = {}  # (factory_code, 설비명) -> 처음 나온 줄 번호
@@ -306,8 +314,9 @@ async def import_file(
                 )
             )
         # 같은 설비(공장 + 설비명)가 파일에 두 번 나오면 뒤 행이 앞 행을 조용히 덮어쓴다 — 거부한다.
+        # 진단일 묶음이 있는 유형은 진단일별 여러 줄을 받는다(아래 _collapse_diagnosis_rows에서 검사·합침).
         key = (row.get("factory_code"), row.get(module.NAME_FIELD))
-        if key in first_row_of:
+        if key in first_row_of and not has_groups:
             result.row_errors.append(
                 RowError(
                     row_number=i,
@@ -317,12 +326,29 @@ async def import_file(
                 )
             )
         else:
-            first_row_of[key] = i
+            first_row_of.setdefault(key, i)
         parsed_rows.append((i, row))
         extras_per_row.append(extras)
 
+    if has_groups and not result.row_errors:
+        by_key: dict[tuple, list[tuple[int, dict]]] = {}
+        for i, row in parsed_rows:
+            by_key.setdefault((row.get("factory_code"), row.get(module.NAME_FIELD)), []).append((i, row))
+        for items in by_key.values():
+            for line, column, raw_value, reason in diagnosis_history.validate_rows(module, items):
+                result.row_errors.append(RowError(row_number=line, column=column, raw_value=raw_value, reason=reason))
+        result.row_errors.sort(key=lambda e: e.row_number)
+
     if result.row_errors:
         return result
+
+    # 진단 이력: 설비마다 한 행으로 모은다(대표 줄 = 진단일이 가장 최근인 줄)
+    lines_of: dict[int, list[int]] = {i: [i] for i, _ in parsed_rows}
+    entries_of: dict[int, diagnosis_history.Entries] = {}
+    if has_groups:
+        parsed_rows, extras_per_row, lines_of, entries_of = await _collapse_diagnosis_rows(
+            session, module, parsed_rows, extras_per_row, replace, result
+        )
 
     # 2) 계산 — DB에 쓰기 전에 전부 계산해 둔다. 실패하면 몇 번째 행인지 행 오류로 알려준다.
     # 참고표가 있는 유형(EF7~)은 DB의 참고표를 같이 넘긴다 — 없는 유형은 빈 인자(Stage 15-0).
@@ -343,10 +369,13 @@ async def import_file(
     hook = getattr(module, "import_warnings", None)
     if hook is not None:
         result.warnings = hook([(i, full) for (i, _), full in zip(parsed_rows, full_rows)])
+    # 점수에 쓰는 진단에 빈 칸이 있는 설비(2026-12-08) — 계산은 그대로, 데이터 확인용 경고
+    result.warnings += diagnosis_history.missing_value_warnings(module, [row for _, row in parsed_rows])
 
     if not replace:
-        result.unchanged_row_numbers = await _unchanged_rows(session, module, parsed_rows, extras_per_row)
-        result.unchanged_rows = len(result.unchanged_row_numbers)
+        unchanged = await _unchanged_rows(session, module, parsed_rows, extras_per_row, entries_of)
+        result.unchanged_rows = len(unchanged)
+        result.unchanged_row_numbers = sorted(n for line in unchanged for n in lines_of[line])
     if dry_run:
         result.existing_rows = await count_type(session, ef_code)
         return result
@@ -362,13 +391,57 @@ async def import_file(
         draft = change_service.ChangeDraft(
             kind="replace" if replace else kind, ef_code=ef_code, actor=actor, source=source_name or os.path.basename(path)
         )
-        return await _store(session, result, module, replace, parsed_rows, full_rows, extras_per_row, path, draft)
+        return await _store(
+            session, result, module, replace, parsed_rows, full_rows, extras_per_row, path, draft, entries_of
+        )
     finally:
         await job_lock.release(session, lock_token)
 
 
-async def _unchanged_rows(session, module, parsed_rows, extras_per_row) -> list[int]:
-    """기존 설비와 입력값(·미등록 컬럼)이 모두 같은 행 번호 — 반영하지 않는다(Stage 21-4)."""
+async def _collapse_diagnosis_rows(session, module, parsed_rows, extras_per_row, replace, result):
+    """같은 설비의 여러 줄을 한 행으로 — 진단이 아닌 항목은 진단일이 가장 최근인 줄, 진단 묶음은 (교체가 아니면 DB 이력까지)
+    합친 이력에서 가장 최근 진단. 돌려주는 것: 대표 줄 기준 (행, 미등록 컬럼), 대표 줄 → 모든 줄, 대표 줄 → 합친 이력."""
+    extras_by_line = {i: extras for (i, _), extras in zip(parsed_rows, extras_per_row)}
+    by_key: dict[tuple, list[tuple[int, dict]]] = {}
+    for i, row in parsed_rows:
+        by_key.setdefault((row["factory_code"], row[module.NAME_FIELD]), []).append((i, row))
+    rows, extras, lines_of, entries_of = [], [], {}, {}
+    for (factory, name), items in by_key.items():
+        line, base = diagnosis_history.latest_line(module, items)
+        stored: diagnosis_history.Entries = {}
+        if not replace:
+            current = await change_service.find_equipment(session, module.EF_CODE, factory, name)
+            if current is not None:
+                loaded = await module.load_inputs(session, current.equipment_id)
+                stored = await diagnosis_history.stored_entries(
+                    session, module, current.equipment_id, loaded[0] if loaded else None
+                )
+        from_file = diagnosis_history.file_entries(module, items)
+        merged = diagnosis_history.merge(stored, from_file)
+        row = diagnosis_history.apply_latest(module, base, merged, multi=len(items) > 1)
+        rows.append((line, row))
+        extras.append(extras_by_line[line])
+        lines_of[line] = sorted(i for i, _ in items)
+        entries_of[line] = merged
+        for at, g, filled in diagnosis_history.ignored_values(module, items):
+            result.history_notes.append(
+                f"{factory} / {name} — {at}행 {g['label']}: 진단일이 N/A라 이 줄의 값({', '.join(filled)})은 이력에 넣지 않음"
+            )
+        for g in diagnosis_history.groups(module):
+            dates = sorted(from_file.get(g["key"], {}))
+            used = row.get(g["date"])
+            if not dates or (len(items) < 2 and used in dates):
+                continue
+            span = dates[0].isoformat() if len(dates) == 1 else f"{dates[0].isoformat()}~{dates[-1].isoformat()}"
+            tail = "" if used in dates else " — 이미 넣은 더 최근 진단이 있어 이번 값은 이력에만 더함"
+            result.history_notes.append(
+                f"{factory} / {name} — {g['label']}: 파일 {len(dates)}건(진단일 {span}), 점수에 쓰는 진단일 {used.isoformat()}{tail}"
+            )
+    return rows, extras, lines_of, entries_of
+
+
+async def _unchanged_rows(session, module, parsed_rows, extras_per_row, entries_of=None) -> list[int]:
+    """기존 설비와 입력값(·미등록 컬럼·진단 이력)이 모두 같은 행 번호 — 반영하지 않는다(Stage 21-4)."""
     numbers = []
     for (i, row), extras in zip(parsed_rows, extras_per_row):
         current = await change_service.find_equipment(session, module.EF_CODE, row["factory_code"], row[module.NAME_FIELD])
@@ -377,12 +450,14 @@ async def _unchanged_rows(session, module, parsed_rows, extras_per_row) -> list[
         before = await change_service.capture_equipment(session, module, current.equipment_id)
         if before is None or not change_service.inputs_equal(module, before, row):
             continue
+        if entries_of and before.get("_history") != diagnosis_history.snapshot(entries_of[i]):
+            continue
         if all(before["_extras"].get(k) == v for k, v in extras.items()):
             numbers.append(i)
     return numbers
 
 
-async def _store(session, result, module, replace, parsed_rows, full_rows, extras_per_row, path, draft):
+async def _store(session, result, module, replace, parsed_rows, full_rows, extras_per_row, path, draft, entries_of=None):
     ef_code = module.EF_CODE
     try:
         if replace:
@@ -419,6 +494,9 @@ async def _store(session, result, module, replace, parsed_rows, full_rows, extra
                     )
                 )
             after = change_service.input_values(module, row) | {"_extras": extras}
+            if entries_of:
+                await diagnosis_history.save(session, module, eq_id, entries_of[i])
+                after["_history"] = diagnosis_history.snapshot(entries_of[i])
             draft.add(key, "update" if before else "insert", before, after)
         result.change_id = await change_service.save_draft(session, draft)
         await session.commit()

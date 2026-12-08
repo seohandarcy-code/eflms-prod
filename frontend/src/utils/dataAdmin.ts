@@ -35,6 +35,11 @@ export function warningsOf(result: ImportResultBody): string[] {
   return [...(result.reference_warnings ?? []), ...(result.warnings ?? [])];
 }
 
+// 진단 이력 안내(Stage 24-1) — 경고가 아니라 반영 방식 설명이라 따로 보여준다
+export function historyNotesOf(result: ImportResultBody): string[] {
+  return result.history_notes ?? [];
+}
+
 export function naSummary(result: ImportResultBody): string {
   return Object.entries(result.na_values ?? {})
     .map(([col, n]) => `${col} ${n}칸`)

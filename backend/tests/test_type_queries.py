@@ -190,7 +190,7 @@ async def test_equipment_types_metadata(client, session_factory):
     types = {t["ef_code"]: t for t in (await client.get("/api/equipment-types")).json()}
     assert types["EF1"]["equipment_count"] == 3 and types["EF2"]["equipment_count"] == 2
     ef1_pof = {i["field"]: i for i in types["EF1"]["breakdown"]["pof"]}
-    assert ef1_pof["dga_minus"]["summed"] is False  # 원본에서 PoF 합산 제외
+    assert ef1_pof["dga_minus"]["summed"] is True  # 2026-12-07 변압기 로직 개정부터 POF 합산(이전엔 원본대로 제외)
     ef2_pof = types["EF2"]["breakdown"]["pof"]
     assert {i["group"] for i in ef2_pof} == {"기계적", "전기적", "화학적"}
     # 메타데이터의 모든 필드는 실제 계산 결과에 존재해야 한다

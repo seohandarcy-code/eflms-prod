@@ -40,7 +40,6 @@ class TransformerScoreDetail(Base):
     dga_minus: Mapped[float] = mapped_column(Float)
     load_minus: Mapped[float] = mapped_column(Float)
     temp_minus: Mapped[float] = mapped_column(Float)
-    dielec_str_te_avg: Mapped[float | None] = mapped_column(Float)
     dielec_str_te_diag: Mapped[str | None] = mapped_column(String(20))
     dielec_str_te_minus: Mapped[float] = mapped_column(Float)
     acid_measure_desc: Mapped[str | None] = mapped_column(String(20))

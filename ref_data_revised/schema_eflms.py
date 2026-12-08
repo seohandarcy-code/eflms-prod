@@ -1,5 +1,5 @@
 """
-[시스템 계산 수정본 — 2026-11-19] 원본: ref_data/schema_eflms.py (수정 금지 원본은 그대로 둔다)
+[시스템 계산 수정본 — 2026-11-19, 변압기 로직 개정 2026-12-07] 원본: ref_data/schema_eflms.py (수정 금지 원본은 그대로 둔다)
 =====================================================================================
 이 파일은 원본 계산 양식에 EFLMS 시스템(backend/app/equipment_types/ef1_transformer.py)이 실제로 쓰는 계산 규칙을
 반영한 참고용 수정본이다. 같은 입력이면 시스템과 계산 결과가 똑같다(backend/tests/test_reference_revised.py).
@@ -12,6 +12,13 @@
   반올림한다 — 엑셀 ROUND(값, 1)처럼 5에서 올린다(-0.25 → -0.3, 파이썬 round()는 쓰지 않음).
   항목마다 반올림한 뒤 합치므로 항목 감점을 더하면 축 감점과 정확히 맞는다(맨 아래 _apply_system_rounding).
 - 운전년수(operation_year)도 같은 방식으로 소수 첫째 자리.
+- EF1 변압기 로직 개정(2026-12-07, 사용자 수정본 schema_eflms_transformer_revised_1207.py를 이 파일로 옮김):
+  · DGA 감점을 POF 합계에 더한다(원본은 합산 줄이 주석 처리돼 감점 사유에만 보였다).
+  · 입력 추가: 절연유 oil_type(광유/식물유, 계산에 안 씀), 진단일 3개(절연내력·산가도·수분시험).
+  · 절연내력: 측정값 6개 → 평균값 dielec_str_te_avg를 직접 입력(계산 칸 평균 삭제). 20 이상 적합 그대로.
+  · 입력 삭제: dga_o2·dga_n2·dga_fluc(계산에 안 쓰였음).
+  · 보호요소수량 sec_num: 3개 이상 0 / 2개 −2 / 2개 미만 −4(이전 4개 이상 0 / 3개 −2 / 그 밖 −4).
+  · 옮기며 바꾼 것: 산가도 진단일 이름 acid_mesure_time → acid_measure_time(acid_measure_val과 철자 통일).
 - EF1 Furan(2026-11-19): 연평균 = 합계 ÷ Furan 진단 시점 사용년수(진단일 - 가동년월, 새 계산 칸 furan_diag_year).
   원본은 오늘까지의 운전년수로 나눠 해가 갈수록 판정이 좋아졌다. 진단일 ≤ 가동년월이면 평가 불가(감점 0).
   (목업 생성기의 Furan 진단일 2020-06-01 고정은 원본 그대로 — 시스템 목업은 가동년월과 오늘 사이)
@@ -124,6 +131,13 @@ INPUT_COLUMNS = [
         "generator": lambda: random.choice([30, 37.5, 43.75, 100]),
     },
     {
+        "name": "oil_type",
+        "label": "절연유",
+        "dtype": "string",
+        "generator": lambda: random.choice(["광유","식물유"]),
+        # "generator": lambda: random.randint(0, 200),
+    },
+    {
         "name": "operation_start_time",
         "label": "가동년월",
         "dtype": "date",
@@ -131,7 +145,7 @@ INPUT_COLUMNS = [
     },
     {
         "name": "dga_diag_time",
-        "label": "진단일",
+        "label": "DGA진단일",
         "dtype": "date",
         "generator": lambda: date(2020, 6, 1),
     },
@@ -191,27 +205,27 @@ INPUT_COLUMNS = [
         # "generator": lambda: random.choice(["0", "37.5", "43.75","100"]),
         "generator": lambda: random.randint(500, 3000),
     },
-    {
-        "name": "dga_o2",
-        "label": "dga_o2",
-        "dtype": "int",
-        # "generator": lambda: random.choice(["0", "37.5", "43.75","100"]),
-        "generator": lambda: random.randint(9100, 30000),
-    },
-    {
-        "name": "dga_n2",
-        "label": "dga_n2",
-        "dtype": "int",
-        # "generator": lambda: random.choice(["0", "37.5", "43.75","100"]),
-        "generator": lambda: random.randint(30000, 100000),
-    },
-    {
-        "name": "dga_fluc",
-        "label": "dga_fluc",
-        "dtype": "int",
-        "generator": lambda: random.choice([1,-1,-17,30,60]),
-        # "generator": lambda: random.randint(0, 200),
-    },
+    # {
+    #     "name": "dga_o2",
+    #     "label": "dga_o2",
+    #     "dtype": "int",
+    #     # "generator": lambda: random.choice(["0", "37.5", "43.75","100"]),
+    #     "generator": lambda: random.randint(9100, 30000),
+    # },
+    # {
+    #     "name": "dga_n2",
+    #     "label": "dga_n2",
+    #     "dtype": "int",
+    #     # "generator": lambda: random.choice(["0", "37.5", "43.75","100"]),
+    #     "generator": lambda: random.randint(30000, 100000),
+    # },
+    # {
+    #     "name": "dga_fluc",
+    #     "label": "dga_fluc",
+    #     "dtype": "int",
+    #     "generator": lambda: random.choice([1,-1,-17,30,60]),
+    #     # "generator": lambda: random.randint(0, 200),
+    # },
     {
         "name": "load_percent",
         "label": "부하율",
@@ -221,52 +235,72 @@ INPUT_COLUMNS = [
     },
     {
         "name": "coil_max_temp",
-        "label": "부하율",
+        "label": "권선최고온도",
         "dtype": "int",
         # "generator": lambda: random.choice(["0", "37.5", "43.75","100"]),
         "generator": lambda: random.randint(40, 60),
     },
+    # {
+    #     "name": "dielec_str_te_1",
+    #     "label": "절연내력시험_1",
+    #     "dtype": "float",
+    #     # "generator": lambda: random.choice(["0", "37.5", "43.75","100"]),
+    #     "generator": lambda: random.randint(300, 600)/10,
+    # },
+    # {
+    #     "name": "dielec_str_te_2",
+    #     "label": "절연내력시험_2",
+    #     "dtype": "float",
+    #     # "generator": lambda: random.choice(["0", "37.5", "43.75","100"]),
+    #     "generator": lambda: random.randint(300, 600)/10,
+    # },
+    # {
+    #     "name": "dielec_str_te_3",
+    #     "label": "절연내력시험_3",
+    #     "dtype": "float",
+    #     # "generator": lambda: random.choice(["0", "37.5", "43.75","100"]),
+    #     "generator": lambda: random.randint(300, 600)/10,
+    # },
+    # {
+    #     "name": "dielec_str_te_4",
+    #     "label": "절연내력시험_4",
+    #     "dtype": "float",
+    #     # "generator": lambda: random.choice(["0", "37.5", "43.75","100"]),
+    #     "generator": lambda: random.randint(300, 600)/10,
+    # },
+    # {
+    #     "name": "dielec_str_te_5",
+    #     "label": "절연내력시험_5",
+    #     "dtype": "float",
+    #     # "generator": lambda: random.choice(["0", "37.5", "43.75","100"]),
+    #     "generator": lambda: random.randint(300, 600)/10,
+    # },
+    # {
+    #     "name": "dielec_str_te_6",
+    #     "label": "절연내력시험_6",
+    #     "dtype": "float",
+    #     # "generator": lambda: random.choice(["0", "37.5", "43.75","100"]),
+    #     "generator": lambda: random.randint(300, 600)/10,
+    # },
     {
-        "name": "dielec_str_te_1",
-        "label": "절연내력시험_1",
-        "dtype": "float",
-        # "generator": lambda: random.choice(["0", "37.5", "43.75","100"]),
-        "generator": lambda: random.randint(300, 600)/10,
+        # 시스템: 절연내력 진단일·평균값 입력(2026-12-07 — 측정값 6개와 계산 칸 평균을 대신함)
+        "name": "dielec_str_te_time",
+        "label": "절연내력시험진단일",
+        "dtype": "date",
+        "generator": lambda: date(2020, 6, 1)
     },
     {
-        "name": "dielec_str_te_2",
-        "label": "절연내력시험_2",
+        "name": "dielec_str_te_avg",
+        "label": "절연내력시험_평균값",
         "dtype": "float",
         # "generator": lambda: random.choice(["0", "37.5", "43.75","100"]),
-        "generator": lambda: random.randint(300, 600)/10,
+        "generator": lambda: random.randint(500, 1500)/10,
     },
     {
-        "name": "dielec_str_te_3",
-        "label": "절연내력시험_3",
-        "dtype": "float",
-        # "generator": lambda: random.choice(["0", "37.5", "43.75","100"]),
-        "generator": lambda: random.randint(300, 600)/10,
-    },
-    {
-        "name": "dielec_str_te_4",
-        "label": "절연내력시험_4",
-        "dtype": "float",
-        # "generator": lambda: random.choice(["0", "37.5", "43.75","100"]),
-        "generator": lambda: random.randint(300, 600)/10,
-    },
-    {
-        "name": "dielec_str_te_5",
-        "label": "절연내력시험_5",
-        "dtype": "float",
-        # "generator": lambda: random.choice(["0", "37.5", "43.75","100"]),
-        "generator": lambda: random.randint(300, 600)/10,
-    },
-    {
-        "name": "dielec_str_te_6",
-        "label": "절연내력시험_6",
-        "dtype": "float",
-        # "generator": lambda: random.choice(["0", "37.5", "43.75","100"]),
-        "generator": lambda: random.randint(300, 600)/10,
+        "name": "acid_measure_time",  # 시스템: 사용자 파일의 "acid_mesure_time" 철자를 acid_measure_val과 맞춤(2026-12-08)
+        "label": "산가도시험진단일",
+        "dtype": "date",
+        "generator": lambda: date(2020, 6, 1)
     },
     {
         "name": "acid_measure_val",
@@ -274,6 +308,12 @@ INPUT_COLUMNS = [
         "dtype": "float",
         "generator": lambda: random.choice([0.02,0.03]),
         # "generator": lambda: random.randint(0, 200),
+    },
+    {
+        "name": "moisture_diag_time",
+        "label": "수분시험진단일",
+        "dtype": "date",
+        "generator": lambda: date(2020, 6, 1)
     },
     {
         "name": "moisture_rslt",
@@ -670,8 +710,8 @@ def noise_minus_cal(row):
 
 def pof_minus_cal(row):
     return (
-        # row["age_minus"]+row["dga_minus"]+row["load_minus"]+row["temp_minus"] 
-        row["age_minus"]+row["load_minus"]+row["temp_minus"] 
+        # 시스템: DGA 감점 합산(2026-12-07 변압기 로직 개정 — 원본은 dga_minus를 빼고 더했다)
+        row["age_minus"]+row["dga_minus"]+row["load_minus"]+row["temp_minus"] 
         + row["dielec_str_te_minus"] + row["acid_measure_minus"] + row["moisture_minus"]
         + row["furan_minus"] + row["part_discharge_minus"] + row["oltc_96T_minus"]
         + row["oltc_minus"] + row["thermal_img_minus"] + row["noise_minus"]
@@ -766,11 +806,13 @@ def offline_safety_minus_cal(row):
     if row["offline_safety_chk"] == '미적용': return -25
     return 0
 
+# 시스템: 보호요소 구간 3개 이상 0 / 2개 −2 / 2개 미만 −4(2026-12-07 변압기 로직 개정)
 def sec_minus_cal(row):
     s = row["sec_num"]
-    if s >= 4: return 0
-    if s >= 3: return -2
-    return -4
+    if s >= 3: return 0
+    if s >= 2: return -2
+    if s < 2: return -4
+    return 0
 
 def alarm_minus_cal(row):
     s = row["alarm_num"]
@@ -876,15 +918,15 @@ CALCULATED_COLUMNS = [
         # progress_rate(위에서 계산됨)를 참조하는 예시
         "formula": temp_minus_cal,
     },
-    {
-        "name": "dielec_str_te_avg",
-        "label": "절연내력시험_평균",
-        "dtype": "float",
-        # 엑셀 수식 예시: =IF(진행률=100,"완료",IF(상태="보류","보류","진행중"))
-        # progress_rate(위에서 계산됨)를 참조하는 예시
-        "formula": lambda row: (row["dielec_str_te_1"] + row["dielec_str_te_2"] + row["dielec_str_te_3"] 
-                                + row["dielec_str_te_4"] + row["dielec_str_te_5"] + row["dielec_str_te_6"]) / 6
-    },
+    # {
+    #     "name": "dielec_str_te_avg",
+    #     "label": "절연내력시험_평균",
+    #     "dtype": "float",
+    #     # 엑셀 수식 예시: =IF(진행률=100,"완료",IF(상태="보류","보류","진행중"))
+    #     # progress_rate(위에서 계산됨)를 참조하는 예시
+    #     "formula": lambda row: (row["dielec_str_te_1"] + row["dielec_str_te_2"] + row["dielec_str_te_3"] 
+    #                             + row["dielec_str_te_4"] + row["dielec_str_te_5"] + row["dielec_str_te_6"]) / 6
+    # },
     {
         "name": "dielec_str_te_diag",
         "label": "절연내력시험_판정",
@@ -1289,6 +1331,7 @@ DISPLAY_COLUMNS = [
     "voltage",
     "ONAN_val",
     "ONAF_val",
+    "oil_type",
     "operation_start_time",
     "dga_diag_time",
     "dga_h2",
@@ -1298,19 +1341,14 @@ DISPLAY_COLUMNS = [
     "dga_ch4",
     "dga_co",
     "dga_co2",
-    "dga_o2",
-    "dga_n2",
-    "dga_o2",
-    "dga_fluc",
     "load_percent",
     "coil_max_temp",
-    "dielec_str_te_1",
-    "dielec_str_te_2",
-    "dielec_str_te_3",
-    "dielec_str_te_4",
-    "dielec_str_te_5",
-    "dielec_str_te_6",
+    # 시스템: 2026-12-07 개정 입력에 맞춤(O₂·N₂·변동·절연내력 측정값 6개 삭제, 진단일·평균값 입력 추가)
+    "dielec_str_te_time",
+    "dielec_str_te_avg",
+    "acid_measure_time",
     "acid_measure_val",
+    "moisture_diag_time",
     "moisture_rslt",
     "furan_diag_time",
     "furan_5H2F",
@@ -1346,7 +1384,6 @@ DISPLAY_COLUMNS = [
     "age_minus",
     "load_minus",
     "temp_minus",
-    "dielec_str_te_avg",
     "dielec_str_te_diag",
     "dielec_str_te_minus",
     "acid_measure_desc",

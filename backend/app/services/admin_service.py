@@ -62,6 +62,7 @@ ALLOWED_TABLES: list[str] = [
     "score_history",  # 점수 이력(Stage 21-3)
     "data_change",  # 입력 변경 이력(Stage 21-4)
     "data_change_row",
+    "diagnosis_history",  # 진단 이력(Stage 24-1)
 ]
 
 

@@ -9,7 +9,6 @@ class GisOperationOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     measured_at: date
     op_type: str | None
-    cb_op_num: int | None
     rated_trip_count: int | None
     cum_trip_current: float | None
     load_percent: float | None
@@ -21,6 +20,7 @@ class GisDiagnosisOut(BaseModel):
     measured_at: date
     part_dischar_pat: str | None
     elec_room_max_temp: int | None
+    bush_cor_diag: str | None
 
 
 class GisSf6ReadingOut(BaseModel):
@@ -57,6 +57,8 @@ class GisDesignAttributeOut(BaseModel):
     leak_str: str | None
     insul_str: str | None
     vt_la_str: str | None
+    cb_op_type: str | None
+    oring_str: str | None
 
 
 class GisScoreDetailOut(BaseModel):
@@ -65,7 +67,6 @@ class GisScoreDetailOut(BaseModel):
     today: date
     operation_year: float
     age_minus: float
-    cb_op_num_minus: float
     cb_op_year: float
     cb_stat: float
     cb_stat_minus: float
@@ -77,6 +78,7 @@ class GisScoreDetailOut(BaseModel):
     cum_trip_current_minus: float
     load_minus: float
     leakage_curr_minus: float
+    bush_cor_diag_minus: float
     gis_elec_minus: float
     part_dischar_minus: float
     sf6_minus: float
@@ -89,6 +91,7 @@ class GisScoreDetailOut(BaseModel):
     emerge_resp_minus: float
     rep_cost_minus: float
     rep_time_minus: float
+    cb_op_type_minus: float
     in_line_minus: float
     ato_minus: float
     reliability_minus: float
@@ -97,6 +100,7 @@ class GisScoreDetailOut(BaseModel):
     tbm_minus: float
     conn_rev_minus: float
     leak_str_minus: float
+    oring_str_minus: float
     insul_str_minus: float
     vt_la_minus: float
 

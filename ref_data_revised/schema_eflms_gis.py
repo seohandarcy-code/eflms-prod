@@ -15,6 +15,11 @@
 - EF2 결정(2026-10-19): CB 동작특성 기준치 초과(cb_op_char_over)는 쓰지 않는다(입력·감점 삭제),
   경과연수 감점(age_minus)을 전기적 감점(gis_elec_minus)에 더한다(원본은 계산만 하고 합산 안 함),
   누적 차단 전류(cum_trip_current)는 소수를 받는다(int → float).
+- GIS 로직 개정(2026-12-07, 사용자 수정본 schema_eflms_gis_revised_1207.py를 이 파일로 옮김):
+  차단기동작횟수(cb_op_num) 입력·감점 삭제(기계적 감점에서 뺌),
+  옥외부싱 자외선코로나진단(bush_cor_diag, 전기적 A -6/B -3/C 0) 추가,
+  차단기조작방식(cb_op_type, DOF A -8/B -4/C 0)·O-Ring 재질강화 여부(oring_str, DOF A -4/B 0) 추가,
+  화재확산(fire_spread) A -6/B -3/C 0(전에는 A -6/B 0), leak_str 이름을 "연간누기음강화"로.
 
 코드가 아니라 시스템이 데이터를 다루는 방식이라 여기에는 반영하지 않은 것(참고)
 - 값 없음(N/A): 입력파일의 N/A는 null로 저장되고, null을 읽는 감점은 0, 그 밖의 파생값은 null이 된다.
@@ -105,12 +110,12 @@ INPUT_COLUMNS = [
         "dtype": "str",
         "generator": lambda: random.choice(['공압식']),
     },
-    {
-        "name": "cb_op_num",
-        "label": "차단기동작횟수",
-        "dtype": "int",
-        "generator": lambda: random.randint(0, 110),
-    },
+    # {
+    #     "name": "cb_op_num",
+    #     "label": "차단기동작횟수",
+    #     "dtype": "int",
+    #     "generator": lambda: random.randint(0, 110),
+    # },
     {
         "name": "operation_start_time",
         "label": "가동년월",
@@ -145,6 +150,13 @@ INPUT_COLUMNS = [
         "dtype": "float",
         # "generator": lambda: random.choice(["0", "37.5", "43.75","100"]),
         "generator": lambda: random.randint(0, 1)/1000,
+    },
+    {
+        "name": "bush_cor_diag",
+        "label": "옥외부싱자외선코로나진단",
+        "dtype": "str",
+        # "generator": lambda: random.choice(["0", "37.5", "43.75","100"]),
+        "generator": lambda: random.choice(['A','B','C']),
     },
     {
         "name": "part_dischar_pat",
@@ -210,7 +222,7 @@ INPUT_COLUMNS = [
         "name": "fire_spread",
         "label": "화재확산",
         "dtype": "string",
-        "generator": lambda: random.choice(['A','B']),
+        "generator": lambda: random.choice(['A','B','C']),  # 시스템: C 추가(2026-12-07 등급 A/B/C)
         # "generator": lambda: random.randint(0, 200),
     },
     {
@@ -239,6 +251,13 @@ INPUT_COLUMNS = [
         "label": "정상화기간",
         "dtype": "string",
         "generator": lambda: random.choice(['A','B','C','D','E']),
+        # "generator": lambda: random.randint(0, 200),
+    },
+    {
+        "name": "cb_op_type",
+        "label": "차단기조작방식",
+        "dtype": "string",
+        "generator": lambda: random.choice(['A','B','C']),
         # "generator": lambda: random.randint(0, 200),
     },
     {
@@ -292,9 +311,16 @@ INPUT_COLUMNS = [
     },
     {
         "name": "leak_str",
-        "label": "가스기말강화",
+        "label": "연간누기음강화",  # 시스템: 이름 통일(원본 '가스기말강화', 2026-12-07)
         "dtype": "string",
         "generator": lambda: random.choice(['Y','N']),
+        # "generator": lambda: random.randint(0, 200),
+    },
+    {
+        "name": "oring_str",
+        "label": "O-Ring재질강화여부",
+        "dtype": "string",
+        "generator": lambda: random.choice(['A','B']),
         # "generator": lambda: random.randint(0, 200),
     },
     {
@@ -366,17 +392,18 @@ INPUT_COLUMNS = [
 #      (계산은 리스트에 적힌 순서대로 진행됩니다)
 #
 # ▶ 엑셀 수식 → 파이썬 변환 예시 100선은 이 파일 맨 아래 "부록" 섹션 참고
-def cb_op_num_minus_cal(row):
-    s = row["cb_op_num"]
-    if s >= 2000: return -8
-    if s >= 1000: return -6
-    if s >= 500: return -4
-    if s >= 300: return -2
-    return 0
+# def cb_op_num_minus_cal(row):
+#     s = row["cb_op_num"]
+#     if s >= 2000: return -8
+#     if s >= 1000: return -6
+#     if s >= 500: return -4
+#     if s >= 300: return -2
+#     return 0
 
 def gis_mech_minus_cal(row):
     return (
-        row["cb_op_num_minus"]+row["cb_stat_minus"]+row["insul_stat_minus"]
+        # row["cb_op_num_minus"]+row["cb_stat_minus"]+row["insul_stat_minus"]
+        row["cb_stat_minus"]+row["insul_stat_minus"]
     )
 
 def rated_trip_count_minus_cal(row):
@@ -407,11 +434,19 @@ def leakage_curr_minus_cal(row):
     if a == 345000 and b >= 1.2 : return -6
     return 0
 
+def bush_cor_diag_minus_cal(row):
+    s = row["bush_cor_diag"]
+    if s == 'A': return -6
+    if s == 'B': return -3
+    if s == 'C': return 0
+    return 0
+
 def gis_elec_minus_cal(row):
     return (
         # 시스템: cb_op_char_over_minus 빼고, 원본이 합산하지 않던 age_minus(경과연수)를 더한다(2026-10-19)
         row["rated_trip_count_minus"]+row["cum_trip_current_minus"]
         + row["load_minus"]+row["leakage_curr_minus"]+row["age_minus"]
+        + row["bush_cor_diag_minus"]
     )
 
 def part_dischar_minus_cal(row):
@@ -474,7 +509,8 @@ def productivity_minus_cal(row):
 def fire_spread_minus_cal(row):
     s = row["fire_spread"]
     if s == 'A': return -6
-    if s == 'B': return 0
+    if s == 'B': return -3
+    if s == 'C': return 0
     return 0
 
 def env_minus_cal(row):
@@ -517,6 +553,13 @@ def cof_minus_cal(row):
         + row["env_minus"] + row["emerge_resp_minus"] + row["rep_cost_minus"]
         + row["rep_time_minus"]
     )
+
+def cb_op_type_minus_cal(row):
+    s = row["cb_op_type"]
+    if s == 'A': return -8
+    if s == 'B': return -4
+    if s == 'C': return 0
+    return 0
 
 def in_line_minus_cal(row):
     s = row["in_line_num"]
@@ -569,6 +612,12 @@ def leak_str_minus_cal(row):
     if s == 'N': return -4
     return 0
 
+def oring_str_minus_cal(row):
+    s = row["oring_str"]
+    if s == 'A': return -4
+    if s == 'B': return 0
+    return 0
+
 def insul_str_minus_cal(row):
     s = row["insul_str"]
     if s == 'Y': return 0
@@ -583,10 +632,11 @@ def vt_la_minus_cal(row):
 
 def dof_minus_cal(row):
     return (
-        row["in_line_minus"]+row["ato_minus"]+row["reliability_minus"] 
+        row["cb_op_type_minus"]+row["in_line_minus"]+row["ato_minus"]
+        +row["reliability_minus"] 
         + row["online_diag_minus"] + row["offline_diag_minus"] + row["tbm_minus"]
-        + row["conn_rev_minus"] + row["leak_str_minus"] + row["insul_str_minus"] 
-        + row["vt_la_minus"]
+        + row["conn_rev_minus"] + row["leak_str_minus"] + row["oring_str_minus"]
+        + row["insul_str_minus"] + row["vt_la_minus"]
     )
 
 CALCULATED_COLUMNS = [
@@ -611,13 +661,13 @@ CALCULATED_COLUMNS = [
         # 엑셀 수식 예시: =TODAY()-시작일
         "formula":lambda row: -row["operation_year"],  # 시스템: 소수 그대로(원본 -floor)
     },    
-    {
-        "name": "cb_op_num_minus",
-        "label": "차단기동작횟수감점",
-        "dtype": "float",
-        # 엑셀 수식 예시: =TODAY()-시작일
-        "formula": cb_op_num_minus_cal,
-    },
+    # {
+    #     "name": "cb_op_num_minus",
+    #     "label": "차단기동작횟수감점",
+    #     "dtype": "float",
+    #     # 엑셀 수식 예시: =TODAY()-시작일
+    #     "formula": cb_op_num_minus_cal,
+    # },
     {
         "name": "cb_op_year",
         "label": "차단기사용년수",
@@ -696,6 +746,13 @@ CALCULATED_COLUMNS = [
         "dtype": "float",
         # 엑셀 수식 예시: =TODAY()-시작일
         "formula": leakage_curr_minus_cal,
+    },
+    {
+        "name": "bush_cor_diag_minus",
+        "label": "옥외부싱자외선코로나진단감점",
+        "dtype": "float",
+        # 엑셀 수식 예시: =TODAY()-시작일
+        "formula": bush_cor_diag_minus_cal,
     },
     {
         "name": "gis_elec_minus",
@@ -815,6 +872,13 @@ CALCULATED_COLUMNS = [
         "formula": lambda row: 100 + row["cof_minus"],
     },
     {
+        "name": "cb_op_type_minus",
+        "label": "차단기조작방식감점",
+        "dtype": "float",
+        # 엑셀 수식 예시: =TODAY()-시작일
+        "formula": cb_op_type_minus_cal,
+    },
+    {
         "name": "in_line_minus",
         "label": "인입선로감점",
         "dtype": "float",
@@ -865,10 +929,17 @@ CALCULATED_COLUMNS = [
     },
     {
         "name": "leak_str_minus",
-        "label": "가스기밀강화감점",
+        "label": "연간누기음강화감점",
         "dtype": "float",
         # 엑셀 수식 예시: =TODAY()-시작일
         "formula": leak_str_minus_cal,
+    },
+    {
+        "name": "oring_str_minus",
+        "label": "오링재질강화감점",
+        "dtype": "float",
+        # 엑셀 수식 예시: =TODAY()-시작일
+        "formula": oring_str_minus_cal,
     },
     {
         "name": "insul_str_minus",

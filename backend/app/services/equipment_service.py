@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
 from app.db.models import Equipment, ScoreHistory, ScoreRefreshRun, ScoreSnapshot
+from app.services import diagnosis_history
 from app.services.job_lock import factory_for
 from app.equipment_types.base import EquipmentTypeModule
 from app.equipment_types.formula_docs import build_payload as build_formula_payload
@@ -163,6 +164,7 @@ async def get_equipment_detail(session: AsyncSession, equipment_id: int) -> Equi
         score=ScoreSnapshotOut.model_validate(score),
         type_detail=type_detail,
         projection=await _projection(session, module, equipment_id),
+        diagnosis_history=await diagnosis_history.detail(session, module, equipment_id),
     )
 
 

@@ -152,6 +152,7 @@ export interface ImportResultBody {
   table_rows_after?: number;
   recalculated?: number;
   warnings?: string[];
+  history_notes?: string[]; // 진단 이력 안내(Stage 24-1) — 진단일별 여러 줄인 설비, 이력에만 더해지는 옛 진단
   // 검증 통과 시 행별 구분 — 미리보기에서 확정 전에 보여준다
   row_actions: { row_number: number; action: "추가" | "갱신" | "변경 없음"; key?: string[] }[]; // 변경 없음 = 값이 같아 반영 안 함(Stage 21-4)
 }

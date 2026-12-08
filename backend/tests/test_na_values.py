@@ -59,6 +59,10 @@ def test_null_input_only_zeroes_the_deductions_that_use_it(module):
         for name in _nullable_inputs(module):
             out = module.calculate({**row, name: None}, **_calc_kwargs(module))
             for field in leaves:
+                # EF1 DGA는 빈 가스를 '기준 안 넘음'으로 보고 있는 가스로 판정한다(2026-12-08) — 등급이 바뀔 수 있어 따로 확인
+                # (tests/test_ef1_revision_1207.py)
+                if module is ef1_transformer and field == "dga_minus" and name in ef1_transformer.DGA_GASES:
+                    continue
                 assert out[field] in (base[field], 0), (name, field, base[field], out[field])
             assert all(out[k] is not None for k in out if k.endswith("_minus")), name
             assert out["pof"] == round1(100 + out["pof_minus"])
@@ -77,9 +81,11 @@ def test_derived_values_become_null_and_their_deductions_zero():
     random.seed(2)
     row = ef1_transformer.generate_input_row()
     out = ef1_transformer.calculate({**row, "dga_h2": None})
-    assert out["dga_tcg"] is None and out["dga_diag"] is None and out["dga_minus"] == 0
-    out = ef1_transformer.calculate({**row, "dielec_str_te_3": None})
-    assert out["dielec_str_te_avg"] is None and out["dielec_str_te_minus"] == 0
+    assert out["dga_tcg"] is None and out["dga_diag"] is not None  # TCG는 N/A, DGA 판정은 있는 가스로(2026-12-08)
+    out = ef1_transformer.calculate({**row, **{g: None for g in ef1_transformer.DGA_GASES}})
+    assert out["dga_diag"] is None and out["dga_minus"] == 0
+    out = ef1_transformer.calculate({**row, "dielec_str_te_avg": None})
+    assert out["dielec_str_te_diag"] is None and out["dielec_str_te_minus"] == 0
 
 
 # ------------------------------------------------------------------ 임포트

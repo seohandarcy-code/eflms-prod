@@ -19,7 +19,6 @@ class GisOperation(Base):
     equipment_id: Mapped[int] = mapped_column(ForeignKey("equipment.equipment_id"), primary_key=True)
     measured_at: Mapped[date] = mapped_column(Date)
     op_type: Mapped[str | None] = mapped_column(String(20))
-    cb_op_num: Mapped[int | None] = mapped_column(Integer)
     rated_trip_count: Mapped[int | None] = mapped_column(Integer)
     cum_trip_current: Mapped[float | None] = mapped_column(Float)
     load_percent: Mapped[float | None] = mapped_column(Float)
@@ -35,6 +34,7 @@ class GisDiagnosis(Base):
     measured_at: Mapped[date] = mapped_column(Date)
     part_dischar_pat: Mapped[str | None] = mapped_column(String(10))
     elec_room_max_temp: Mapped[int | None] = mapped_column(Integer)
+    bush_cor_diag: Mapped[str | None] = mapped_column(String(10))  # 옥외부싱 자외선코로나진단(2026-12-07)
 
 
 class GisSf6Reading(Base):
@@ -83,6 +83,8 @@ class GisDesignAttribute(Base):
     leak_str: Mapped[str | None] = mapped_column(String(10))
     insul_str: Mapped[str | None] = mapped_column(String(10))
     vt_la_str: Mapped[str | None] = mapped_column(String(10))
+    cb_op_type: Mapped[str | None] = mapped_column(String(10))  # 차단기조작방식(2026-12-07)
+    oring_str: Mapped[str | None] = mapped_column(String(10))  # O-Ring 재질강화 여부(2026-12-07)
 
 
 class GisScoreDetail(Base):
@@ -97,7 +99,6 @@ class GisScoreDetail(Base):
     operation_year: Mapped[float] = mapped_column(Float)
     age_minus: Mapped[float] = mapped_column(Float)
 
-    cb_op_num_minus: Mapped[float] = mapped_column(Float)
     cb_op_year: Mapped[float] = mapped_column(Float)
     cb_stat: Mapped[float] = mapped_column(Float)
     cb_stat_minus: Mapped[float] = mapped_column(Float)
@@ -110,6 +111,7 @@ class GisScoreDetail(Base):
     cum_trip_current_minus: Mapped[float] = mapped_column(Float)
     load_minus: Mapped[float] = mapped_column(Float)
     leakage_curr_minus: Mapped[float] = mapped_column(Float)
+    bush_cor_diag_minus: Mapped[float] = mapped_column(Float)
     gis_elec_minus: Mapped[float] = mapped_column(Float)
 
     part_dischar_minus: Mapped[float] = mapped_column(Float)
@@ -125,6 +127,7 @@ class GisScoreDetail(Base):
     rep_cost_minus: Mapped[float] = mapped_column(Float)
     rep_time_minus: Mapped[float] = mapped_column(Float)
 
+    cb_op_type_minus: Mapped[float] = mapped_column(Float)
     in_line_minus: Mapped[float] = mapped_column(Float)
     ato_minus: Mapped[float] = mapped_column(Float)
     reliability_minus: Mapped[float] = mapped_column(Float)
@@ -133,5 +136,6 @@ class GisScoreDetail(Base):
     tbm_minus: Mapped[float] = mapped_column(Float)
     conn_rev_minus: Mapped[float] = mapped_column(Float)
     leak_str_minus: Mapped[float] = mapped_column(Float)
+    oring_str_minus: Mapped[float] = mapped_column(Float)
     insul_str_minus: Mapped[float] = mapped_column(Float)
     vt_la_minus: Mapped[float] = mapped_column(Float)

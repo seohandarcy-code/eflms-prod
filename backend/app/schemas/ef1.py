@@ -10,6 +10,7 @@ class TransformerSpecOut(BaseModel):
     updated_at: date
     onan_val: int | None
     onaf_val: float | None
+    oil_type: str | None = None
 
 
 class DgaReadingOut(BaseModel):
@@ -23,9 +24,6 @@ class DgaReadingOut(BaseModel):
     dga_c3h8: int | None
     dga_co: int | None
     dga_co2: int | None
-    dga_o2: int | None
-    dga_n2: int | None
-    dga_fluc: int | None
 
 
 class FuranReadingOut(BaseModel):
@@ -41,18 +39,16 @@ class FuranReadingOut(BaseModel):
 class DielectricTestOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     measured_at: date
-    dielec_str_te_1: float | None
-    dielec_str_te_2: float | None
-    dielec_str_te_3: float | None
-    dielec_str_te_4: float | None
-    dielec_str_te_5: float | None
-    dielec_str_te_6: float | None
+    diag_time: date | None
+    dielec_str_te_avg: float | None
 
 
 class OilTestOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     measured_at: date
+    acid_measure_time: date | None
     acid_measure_val: float | None
+    moisture_diag_time: date | None
     moisture_rslt: float | None
 
 
@@ -106,7 +102,6 @@ class TransformerScoreDetailOut(BaseModel):
     dga_minus: float
     load_minus: float
     temp_minus: float
-    dielec_str_te_avg: float | None
     dielec_str_te_diag: str | None
     dielec_str_te_minus: float
     acid_measure_desc: str | None

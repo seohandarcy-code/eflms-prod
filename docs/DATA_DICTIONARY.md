@@ -5,7 +5,7 @@
 | 설비유형 | 원본(참고자료, 수정 금지) | 시스템 계산기 |
 |---|---|---|
 | EF1 변압기 | `ref_data/schema_eflms.py` | `backend/app/equipment_types/ef1_transformer.py` |
-| EF2 GIS | `ref_data/schema_eflms_gis.py` | `backend/app/equipment_types/ef2_gis.py` |
+| EF2 GIS | `ref_data/schema_eflms_gis.py` (2026-12-07부터 기준은 `ref_data_revised/schema_eflms_gis.py`) | `backend/app/equipment_types/ef2_gis.py` |
 | EF3 초고압케이블 | `ref_data/schema_eflms_cable.py` | `backend/app/equipment_types/ef3_cable.py` |
 | EF4 수배전반 | `ref_data/schema_eflms_subaejeon.py` | `backend/app/equipment_types/ef4_switchgear.py` |
 
@@ -23,13 +23,15 @@
 
 ## EF1 입력 도메인 테이블
 
+> **변압기 로직 개정(2026-12-07, 사용자 수정본 → `ref_data_revised/schema_eflms.py`, 마이그레이션 `c5e9a1d3f7b6`)**: DGA 감점을 POF 합계에 더한다(원본은 합산 줄이 주석 처리돼 감점 사유에만 보였다). 절연내력은 측정값 6개 대신 평균값 `dielec_str_te_avg`를 직접 입력(20 이상 적합 그대로, 계산 칸 평균 삭제 — 기존 행은 6개 값의 평균을 옮김). 진단일 3개(`dielec_str_te_time`·`acid_measure_time`·`moisture_diag_time`)와 절연유 `oil_type`(광유/식물유, 계산에 안 씀) 추가 — 기존 행은 N/A. DGA `dga_o2`·`dga_n2`·`dga_fluc`와 절연내력 측정값 6개는 삭제(옛 양식 파일은 `IGNORED_COLUMNS`로 건너뜀). 보호요소 `sec_num` 3개 이상 0 / 2개 −2 / 2개 미만 −4(이전 4개 이상 0 / 3개 −2). 사용자 파일의 산가도 진단일 `acid_mesure_time`은 `acid_measure_time`으로 철자를 맞췄다(실파일 헤더가 다르면 이 이름을 바꾼다). 적용 뒤 `python -m app.db.recalculate --ef-code EF1`.
+
 | 테이블 | INPUT_COLUMNS 매핑 | 시점 컬럼 |
 |---|---|---|
-| `transformer_spec` | `ONAN_val` → `onan_val`, `ONAF_val` → `onaf_val` (Stage 8-1에 `equipment`에서 분리) | `updated_at` |
-| `dga_reading` | `dga_h2`, `dga_c2h2`, `dga_c2h4`, `dga_c2h6`, `dga_ch4`, `dga_c3h8`, `dga_co`, `dga_co2`, `dga_o2`, `dga_n2`, `dga_fluc` | `diag_time` (= `dga_diag_time`) |
+| `transformer_spec` | `ONAN_val` → `onan_val`, `ONAF_val` → `onaf_val` (Stage 8-1에 `equipment`에서 분리), `oil_type`(2026-12-07) | `updated_at` |
+| `dga_reading` | `dga_h2`, `dga_c2h2`, `dga_c2h4`, `dga_c2h6`, `dga_ch4`, `dga_c3h8`, `dga_co`, `dga_co2` | `diag_time` (= `dga_diag_time`) |
 | `furan_reading` | `furan_5H2F`, `furan_2FOL`, `furan_2FAL`, `furan_2ACF`, `furan_5M2F` | `diag_time` (= `furan_diag_time`) |
-| `dielectric_test` | `dielec_str_te_1`~`dielec_str_te_6` | `measured_at` (신규 — 원본 mock엔 날짜 없음) |
-| `oil_test` | `acid_measure_val`, `moisture_rslt` | `measured_at` (신규) |
+| `dielectric_test` | `dielec_str_te_avg`(2026-12-07 — 이전 `dielec_str_te_1`~`6`) | `diag_time` (= `dielec_str_te_time`), `measured_at`(반영일) |
+| `oil_test` | `acid_measure_val`, `moisture_rslt` | `acid_measure_time`·`moisture_diag_time`(진단일, 2026-12-07), `measured_at`(반영일) |
 | `load_condition` | `load_percent`, `coil_max_temp` | `measured_at` (신규) |
 | `periodic_inspection` | `part_discharge_diag`, `oltc_96T_diag`, `oltc_rslt`, `oltc_type`, `thermal_img_temp`, `noise_diag` | `measured_at` (신규) |
 | `design_attribute` | `fire_vul_type`, `fire_spread_loc`, `emerge_response_1s`, `redundancy`, `ato`, `online_og_chk`, `offline_safety_chk`, `sec_num`, `alarm_num`, `insul_1st_lvup`, `high_insul_adt`, `double_insul`, `55k_install`, `sfra_test`, `rip_install`, `vacuum_set` | `updated_at` |
@@ -38,19 +40,19 @@
 
 `score_snapshot`(공통)에 들어가는 `pof_minus/pof/cof_minus/cof/dof_minus/dof/total_score`를 제외한 나머지 CALCULATED_COLUMNS 전부:
 
-`today`, `operation_year`, `age_minus`, `dga_tcg`, `dga_diag`, `dga_minus`, `load_minus`, `temp_minus`, `dielec_str_te_avg`, `dielec_str_te_diag`, `dielec_str_te_minus`, `acid_measure_desc`, `acid_measure_minus`, `moisture_desc`, `moisture_minus`, `furan_total`, `furan_total_per_year`, `furan_desc`, `furan_minus`, `part_discharge_minus`, `oltc_96T_minus`, `oltc_diag`, `oltc_minus`, `thermal_img_minus`, `noise_minus`, `1st_voltage`, `1st_voltage_minus`, `capa_times_load`, `productivity_minus`, `fire_minus`, `fire_spread_minus`, `emerge_response_minus`, `rep_cost`, `rep_cost_minus`, `rep_time`, `rep_time_minus`, `redundancy_minus`, `ato_minus`, `online_og_minus`, `offline_safety_minus`, `sec_minus`, `alarm_minus`, `winding_minus`, `prod_life_minus`, `connect_part_minus`, `temp_inc_limit_minus`, `test_reliability_minus`, `bushing_minus`, `oltc2_minus`
+`today`, `operation_year`, `age_minus`, `dga_tcg`, `dga_diag`, `dga_minus`, `load_minus`, `temp_minus`, `dielec_str_te_diag`, `dielec_str_te_minus`, `acid_measure_desc`, `acid_measure_minus`, `moisture_desc`, `moisture_minus`, `furan_total`, `furan_total_per_year`, `furan_desc`, `furan_minus`, `part_discharge_minus`, `oltc_96T_minus`, `oltc_diag`, `oltc_minus`, `thermal_img_minus`, `noise_minus`, `1st_voltage`, `1st_voltage_minus`, `capa_times_load`, `productivity_minus`, `fire_minus`, `fire_spread_minus`, `emerge_response_minus`, `rep_cost`, `rep_cost_minus`, `rep_time`, `rep_time_minus`, `redundancy_minus`, `ato_minus`, `online_og_minus`, `offline_safety_minus`, `sec_minus`, `alarm_minus`, `winding_minus`, `prod_life_minus`, `connect_part_minus`, `temp_inc_limit_minus`, `test_reliability_minus`, `bushing_minus`, `oltc2_minus`
 
 ## 산출 파이프라인 요약
 
 1. 경과연수: `today` → `operation_year` → `age_minus`
-2. PoF 구성요소(DGA/부하·온도/절연내력/산가도/수분/Furan/부분방전·OLTC·열화상·소음) → `pof_minus` → `pof = 100 + pof_minus`
+2. PoF 구성요소(DGA — 2026-12-07부터 합산/부하·온도/절연내력/산가도/수분/Furan/부분방전·OLTC·열화상·소음) → `pof_minus` → `pof = 100 + pof_minus`
 3. CoF 구성요소(1차전압/생산성/화재/비상대응/교체비용·기간) → `cof_minus` → `cof = 100 + cof_minus`
 4. DoF 구성요소(예비화/자동전환/보호·알람/설계보강 항목들) → `dof_minus` → `dof = 100 + dof_minus`
 5. `total_score = 0.5*pof + 0.3*cof + 0.2*dof`
 
-## EF2(GIS) — Stage 8-3 구현(2026-10-16, 마이그레이션 `b3f7d2a8c615`)
+## EF2(GIS) — Stage 8-3 구현(2026-10-16, 마이그레이션 `b3f7d2a8c615`), GIS 로직 개정(2026-12-07, 마이그레이션 `b8d4f2a6c9e1`)
 
-출처: `ref_data/schema_eflms_gis.py`(2026-10-16 수정본). 시스템 계산기(`ef2_gis.py`)는 **원본 공식을 그대로** 옮겼다(아래 "원본 그대로 유지하는 판단" 참고) — `backend/tests/test_ef2_gis.py`가 같은 입력으로 원본과 전 계산 컬럼을 대조한다. 원본에 섞여 있는 `dtype: "string"`은 `str`로 통일했다. 예외: `cb_op_char_over` 미사용, `age_minus` 전기적 감점 합산, `cum_trip_current` 소수 허용(아래 "원본과 다르게 바꾼 것").
+출처: **`ref_data_revised/schema_eflms_gis.py`**(2026-12-07 사용자 GIS 로직 개정본 — 처음 구현은 `ref_data/schema_eflms_gis.py` 2026-10-16 수정본이었고, 개정 뒤 원본은 옛 양식이다). 시스템 계산기(`ef2_gis.py`)는 **기준 파일 공식을 그대로** 옮겼다(아래 "원본 그대로 유지하는 판단" 참고) — `backend/tests/test_ef2_gis.py`(경계값)·`test_reference_revised.py`(무작위 300건)가 전 계산 컬럼을 대조한다. 원본에 섞여 있는 `dtype: "string"`은 `str`로 통일했다. 예외: `cb_op_char_over` 미사용, `age_minus` 전기적 감점 합산, `cum_trip_current` 소수 허용(아래 "원본과 다르게 바꾼 것").
 
 ### 공통 테이블 매핑
 
@@ -64,11 +66,11 @@
 
 | 테이블 | INPUT_COLUMNS 매핑 | 시점 컬럼 | 축 |
 |---|---|---|---|
-| `gis_operation` | `op_type`, `cb_op_num`, `rated_trip_count`, `cum_trip_current`, `load_percent`, `leakage_curr` | `measured_at` (신규 — 원본 mock엔 날짜 없음) | PoF 기계·전기 |
-| `gis_diagnosis` | `part_dischar_pat`, `elec_room_max_temp` | `measured_at` (신규) | PoF 화학 |
+| `gis_operation` | `op_type`, `rated_trip_count`, `cum_trip_current`, `load_percent`, `leakage_curr` | `measured_at` (신규 — 원본 mock엔 날짜 없음) | PoF 기계·전기 |
+| `gis_diagnosis` | `part_dischar_pat`, `elec_room_max_temp`, `bush_cor_diag`(2026-12-07) | `measured_at` (신규) | PoF 화학(코로나진단은 전기적) |
 | `gis_sf6_reading` | `sf6_so2`, `sf6_leak`, `sf6_h2o`, `sf6_purity` | `diag_time` (= `sf6_diag_time`) | PoF 화학 |
 | `gis_consequence_attribute` | `in_vol`, `capa_times_load`, `fire_spread`, `env_loc`, `emerge_resp_pat`, `rep_cost`, `rep_time` | `updated_at` | CoF |
-| `gis_design_attribute` | `in_line_num`, `ato`, `reliability`, `online_diag`, `offline_diag`, `tbm`, `conn_rev`, `leak_str`, `insul_str`, `vt_la_str` | `updated_at` | DoF |
+| `gis_design_attribute` | `in_line_num`, `ato`, `reliability`, `online_diag`, `offline_diag`, `tbm`, `conn_rev`, `leak_str`, `insul_str`, `vt_la_str`, `cb_op_type`·`oring_str`(2026-12-07) | `updated_at` | DoF |
 
 화면의 "최근 진단일"은 EF2에서 `gis_sf6_reading.diag_time`을 쓴다(EF1은 `dga_reading.diag_time`).
 
@@ -81,13 +83,13 @@
 | 컬럼 | 라벨 | 허용값 |
 |---|---|---|
 | `voltage` | 전압 | `154000`, `345000` (누설전류 감점 기준이 이 두 전압만 정의돼 있어 제한) |
-| `in_vol`, `env_loc`, `in_line_num` | 인입전압 / 환경_위치 / 인입선로 | `A`, `B`, `C` |
+| `in_vol`, `env_loc`, `in_line_num`, `fire_spread`, `bush_cor_diag`, `cb_op_type` | 인입전압 / 환경_위치 / 인입선로 / 화재확산 / 옥외부싱자외선코로나진단 / 차단기조작방식 | `A`, `B`, `C` (화재확산은 2026-12-07부터 C 추가) |
 | `capa_times_load`, `emerge_resp_pat`, `rep_cost`, `rep_time` | 생산영향성 / 비상대응시간 / 사고복구비용 / 정상화기간 | `A`~`E` |
-| `fire_spread`, `reliability` | 화재확산 / 공급신뢰도 | `A`, `B` |
+| `reliability`, `oring_str` | 공급신뢰도 / O-Ring재질강화여부 | `A`, `B` |
 | `online_diag` | 온라인진단 | `A`~`D` |
-| `part_dischar_pat`, `ato`, `offline_diag`, `tbm`, `conn_rev`, `leak_str`, `insul_str`, `vt_la_str` | 부분방전 이상 패턴 / ATO 구성 / 오프라인진단 / TBM 실시 / 도체접속구조개선 / 가스기밀강화 / 절연스펙강화 / 부품신뢰성강화 | `Y`, `N` |
+| `part_dischar_pat`, `ato`, `offline_diag`, `tbm`, `conn_rev`, `leak_str`, `insul_str`, `vt_la_str` | 부분방전 이상 패턴 / ATO 구성 / 오프라인진단 / TBM 실시 / 도체접속구조개선 / 연간누기음강화 / 절연스펙강화 / 부품신뢰성강화 | `Y`, `N` |
 | `sf6_leak` | SF6 누기 | `있음`, `없음` |
-| `cb_op_num`, `rated_trip_count`, `cum_trip_current`, `load_percent`, `leakage_curr`, `sf6_so2`, `sf6_h2o` | (수치) | 0 이상 (`cum_trip_current`는 소수 허용) |
+| `rated_trip_count`, `cum_trip_current`, `load_percent`, `leakage_curr`, `sf6_so2`, `sf6_h2o` | (수치) | 0 이상 (`cum_trip_current`는 소수 허용) |
 | `sf6_purity` | SF6 순도 | 0~100 |
 | `elec_room_max_temp` | 전기실 최대온도 | 정수(범위 제한 없음) |
 | `factory_code`, `gis_name`, `op_type` | 사업장명 / 차단기명 / 조작방식 | 빈 값만 거부 |
@@ -96,15 +98,15 @@
 
 `score_snapshot`(공통)에 들어가는 7개를 제외한 나머지 CALCULATED_COLUMNS 전부:
 
-`today`, `operation_year`, `age_minus`, `cb_op_num_minus`, `cb_op_year`, `cb_stat`, `cb_stat_minus`, `insul_year`, `insul_stat`, `insul_stat_minus`, `gis_mech_minus`, `rated_trip_count_minus`, `cum_trip_current_minus`, `load_minus`, `leakage_curr_minus`, `gis_elec_minus`, `part_dischar_minus`, `sf6_minus`, `elec_room_minus`, `gis_chem_minus`, `in_vol_minus`, `productivity_minus`, `fire_spread_minus`, `env_minus`, `emerge_resp_minus`, `rep_cost_minus`, `rep_time_minus`, `in_line_minus`, `ato_minus`, `reliability_minus`, `online_diag_minus`, `offline_diag_minus`, `tbm_minus`, `conn_rev_minus`, `leak_str_minus`, `insul_str_minus`, `vt_la_minus`
+`today`, `operation_year`, `age_minus`, `cb_op_year`, `cb_stat`, `cb_stat_minus`, `insul_year`, `insul_stat`, `insul_stat_minus`, `gis_mech_minus`, `rated_trip_count_minus`, `cum_trip_current_minus`, `load_minus`, `leakage_curr_minus`, `bush_cor_diag_minus`, `gis_elec_minus`, `part_dischar_minus`, `sf6_minus`, `elec_room_minus`, `gis_chem_minus`, `in_vol_minus`, `productivity_minus`, `fire_spread_minus`, `env_minus`, `emerge_resp_minus`, `rep_cost_minus`, `rep_time_minus`, `cb_op_type_minus`, `in_line_minus`, `ato_minus`, `reliability_minus`, `online_diag_minus`, `offline_diag_minus`, `tbm_minus`, `conn_rev_minus`, `leak_str_minus`, `oring_str_minus`, `insul_str_minus`, `vt_la_minus`
 
 ### EF2 산출 파이프라인 요약
 
 1. 경과연수: `today` → `operation_year`(일수/365, 소수 1자리) → `age_minus`(전기적 감점에 합산, 원본은 미합산)
 2. 노화(차단기·절연물 상태점수): `cb_stat = e^-((operation_year/72)^3.21)` → `cb_stat_minus = round((cb_stat-1)×100×1)`, `insul_stat = e^-((operation_year/4199)^0.75)` → `insul_stat_minus = round((insul_stat-1)×100×2)`
-3. PoF = 100 + 기계적(`cb_op_num` + `cb_stat` + `insul_stat` 감점) + 전기적(정격차단횟수·누적차단전류·부하율·누설전류·경과연수) + 화학적(부분방전·SF6·전기실온도)
+3. PoF = 100 + 기계적(`cb_stat` + `insul_stat` 감점) + 전기적(정격차단횟수·누적차단전류·부하율·누설전류·옥외부싱 코로나진단·경과연수) + 화학적(부분방전·SF6·전기실온도)
 4. CoF = 100 + (인입전압·생산영향성·화재확산·환경_위치·비상대응·사고복구비용·정상화기간)
-5. DoF = 100 + (인입선로·ATO·공급신뢰도·온라인/오프라인진단·TBM·도체접속·가스기밀·절연스펙·부품신뢰성)
+5. DoF = 100 + (차단기조작방식·인입선로·ATO·공급신뢰도·온라인/오프라인진단·TBM·도체접속·연간누기음강화·O-Ring 재질강화·절연스펙·부품신뢰성)
 6. `total_score = 0.5*pof + 0.3*cof + 0.2*dof` (EF1과 동일 가중치 — 전체 보기에서 유형 간 통합 정렬 가능, 2026-10-16 승인)
 
 ### 원본 그대로 유지하는 판단 (2026-10-16 확정)
@@ -113,10 +115,10 @@
 |---|---|---|
 | SF6 감점 | 수분 ≤150이면 순도(≤95/≤97)를 보지 않음 | 원본대로 |
 | 누적차단전류 | 중간 구간 기준이 `> 101` | 원본대로 |
-| 음수 점수 | 실데이터에선 PoF 약 -67(여기에 경과연수 감점만큼 더), DoF -33까지 이론상 가능(mock 범위에선 2026-10 기준 PoF 약 15~91, CoF 40~99, DoF 39~100 — 경과연수 때문에 해마다 1점씩 내려감) | 계산값은 원본대로 저장(엑셀과 일치), 차트 표시만 0~100으로 클램프. 상태 판정엔 영향 없음 |
+| 음수 점수 | 실데이터에선 PoF 약 -67(여기에 경과연수 감점만큼 더), DoF -45까지 이론상 가능(2026-12-07 개정 전 -33)(mock 범위에선 2026-10 기준 PoF 약 15~91, CoF 40~99, DoF 39~100 — 경과연수 때문에 해마다 1점씩 내려감) | 계산값은 원본대로 저장(엑셀과 일치), 차트 표시만 0~100으로 클램프. 상태 판정엔 영향 없음 |
 | 상태 판정 | — | EF1과 같은 `classify_status` 기준 |
 
-mock 범위에선 감점이 한 번도 발생하지 않는 분기가 8개 있다(`cb_op_num`, `leakage_curr`, `part_dischar`(2026-10-19부터 mock은 `N`만), `sf6`, `elec_room`, `in_line`, `ato`, `tbm`) — 이 분기들은 입력값을 직접 지정하는 정답값 단위테스트(`test_ef2_gis.py`의 `BRANCHES`)로 검증한다.
+mock 범위에선 감점이 한 번도 발생하지 않는 분기가 7개 있다(`leakage_curr`, `part_dischar`(2026-10-19부터 mock은 `N`만), `sf6`, `elec_room`, `in_line`, `ato`, `tbm`) — 이 분기들은 입력값을 직접 지정하는 정답값 단위테스트(`test_ef2_gis.py`의 `BRANCHES`)로 검증한다.
 
 ### 원본과 다르게 바꾼 것
 
@@ -125,6 +127,7 @@ mock 범위에선 감점이 한 번도 발생하지 않는 분기가 8개 있다
 | 2026-10-19 | `cb_op_char_over`(CB 동작특성 기준치 초과) — 사용자 결정으로 미사용 | 입력 Y면 `cb_op_char_over_minus = -9`, `gis_elec_minus`에 합산 | 입력 컬럼·감점 컬럼·DB 컬럼(마이그레이션 `c4e9a1d7b2f3`)·화면에서 제거. `gis_elec_minus`는 나머지 4항목 합. 결과는 원본에 `"N"`을 넣은 것과 같다(테스트가 그렇게 대조). 실제 파일에 이 컬럼이 있으면 `ef2_gis.IGNORED_COLUMNS`로 임포트가 건너뛴다(저장 안 함, 결과에 "사용 안 하는 컬럼"으로 표시) |
 | 2026-10-19 | `age_minus`(경과연수) — 사용자 결정으로 전기적 감점에 합산 | 계산만 하고 어디에도 합산하지 않음 | `gis_elec_minus`에 더해 PoF·`total_score`에 반영(사용 1년당 -1). 노화는 차단기·절연물 고장확률 감점(기계적)에도 반영돼 함께 깎인다. 감점 사유 메타데이터에 "경과연수"(전기적) 추가. 테스트는 원본 결과에 `age_minus`를 더한 값과 대조 |
 | 2026-10-19 | `cum_trip_current`(누적 차단 전류) — 실데이터에 소수값 | `dtype: "int"` | `float`(DB 컬럼 마이그레이션 `d7a2c5e8f1b4`). 감점 기준(25 이상·101 초과·500 초과)은 같다. mock 생성 범위는 그대로 |
+| 2026-12-07 | **GIS 로직 개정(사용자 수정본 → `ref_data_revised/schema_eflms_gis.py`, 마이그레이션 `b8d4f2a6c9e1`)** | 차단기동작횟수 `cb_op_num`(300회 이상 -2 ~ 2,000회 이상 -8, 기계적), 화재확산 A -6/B 0, `leak_str` 라벨 "가스기밀강화" | `cb_op_num` 입력·감점·DB 컬럼 삭제(옛 양식 파일에 있으면 `IGNORED_COLUMNS`로 건너뜀). 새 입력: 옥외부싱 자외선코로나진단 `bush_cor_diag`(A -6/B -3/C 0, 전기적), 차단기조작방식 `cb_op_type`(A -8/B -4/C 0, DoF), O-Ring 재질강화 여부 `oring_str`(A -4/B 0, DoF). 화재확산 A -6/**B -3**/C 0(기존 데이터 B는 -3이 됨). `leak_str` 라벨 "연간누기음강화". 새 입력은 기존 설비에 값 없음(N/A, 감점 0)으로 두고 다음 임포트 때 채운다. 새 입력 3개가 없는 옛 양식 파일은 "필수 컬럼 없음"으로 거부된다 |
 
 ## EF3(초고압케이블) — Stage 9 구현(2026-10-20, 마이그레이션 `90a898f21182`), Stage 22 횡전개 개정(2026-11-20, 마이그레이션 `f1a7c3e9b5d4`), 22-8 입력 보완(2026-11-23, 마이그레이션 `a3d9e5f7c1b8`)
 
@@ -482,8 +485,8 @@ EF4~EF6과 같다: `factory_code`·`EF_code`·`operation_start_time` → `equipm
 | N/A로 인정하는 표기 | `N/A`, `n/a`, `#N/A`(엑셀 수식 오류) — 앞뒤 공백·대소문자 무시. `NA`·`-`·`없음` 등은 N/A가 아니다(그 컬럼의 형식·허용값 검사를 그대로 받음) |
 | 빈 칸 | **지금처럼 오류** — 실수로 빠뜨린 값을 잡기 위해 N/A와 구분한다 |
 | N/A를 받지 않는 컬럼 | `factory_code`, `EF_code`, 유형별 설비명(`NAME_FIELD`: EF1 `transformer_name`, EF2 `gis_name`, EF3 `tl_name`, EF4 `eqp_id`), `operation_start_time`(경과연수 계산), `voltage`(공통 필수 + EF2 누설전류 판정) → 행 오류 "N/A 불가(필수 컬럼)" |
-| 계산 | 공식이 null 값을 **읽으면** 그 감점은 **0**(평가하지 않음), 파생값은 null(그 파생값을 쓰는 감점도 0). null을 읽지 않는 공식은 원래대로 — null 없는 행의 결과는 원본과 완전히 같다. 구현: `backend/app/equipment_types/na.py`의 `evaluate()`를 네 유형의 `calculate()`가 공통으로 쓴다 |
-| 저장 | 유형별 입력 테이블의 입력 컬럼 전부와 null이 될 수 있는 파생값(EF1 `dga_tcg`·`dga_diag`·`dielec_str_te_avg`·`dielec_str_te_diag`·`acid_measure_desc`·`moisture_desc`·`furan_total`·`furan_total_per_year`·`furan_desc`·`oltc_diag`·`capa_times_load`, EF3 `load_percent`·`risk_mva`·`rep_cost`)이 null 허용. 감점(`_minus`)·계산 기준일 컬럼(`updated_at`/`measured_at`/`today`)·공통 테이블은 NOT NULL 그대로 |
+| 계산 | 공식이 null 값을 **읽으면** 그 감점은 **0**(평가하지 않음), 파생값은 null(그 파생값을 쓰는 감점도 0). null을 읽지 않는 공식은 원래대로 — null 없는 행의 결과는 원본과 완전히 같다. **예외 — EF1 DGA 판정(2026-12-08)**: 가스 8종을 한 판정식으로 보므로, 빈 가스는 기준을 넘지 않은 것으로 보고 있는 가스로 판정한다(이전엔 하나만 비어도 감점 0이라 기준을 넘은 설비가 정상처럼 보였다). CO₂/CO 비는 둘 다 있고 CO > 0일 때만(CO 0은 이전엔 0으로 나눠 계산 실패), 8종 모두 비면 판정 없음(감점 0). TCG 합계는 6종 중 하나라도 비면 null 그대로. 구현: `backend/app/equipment_types/na.py`의 `evaluate()`를 네 유형의 `calculate()`가 공통으로 쓴다 |
+| 저장 | 유형별 입력 테이블의 입력 컬럼 전부와 null이 될 수 있는 파생값(EF1 `dga_tcg`·`dga_diag`·`dielec_str_te_diag`·`acid_measure_desc`·`moisture_desc`·`furan_total`·`furan_total_per_year`·`furan_desc`·`oltc_diag`·`capa_times_load`, EF3 `load_percent`·`risk_mva`·`rep_cost`)이 null 허용. 감점(`_minus`)·계산 기준일 컬럼(`updated_at`/`measured_at`/`today`)·공통 테이블은 NOT NULL 그대로 |
 | 화면 | 상세 화면·근거 툴팁·패널 부제에서 null은 "N/A"(단위·소수 서식 없이). 가이드 "종합점수 계산"에 "N/A 항목은 감점 0 — 점수가 실제보다 높게 보일 수 있음" 안내 |
 | 임포트 결과 | `--check`/반영 결과에 "N/A n칸 → null로 저장, 해당 항목 감점 0: 컬럼 n건" 표시(JSON 로그 `na_values`) |
 | 되돌리기 | 마이그레이션 downgrade는 null이 하나도 없을 때만 — 남아 있으면 테이블·컬럼을 알려주고 멈춘다 |
@@ -570,6 +573,32 @@ furan_minus          = 이상 → -24, 정상 → 0                          (�
 - 목업: 원본 생성기는 Furan 진단일 2020-06-01 고정이라 가동년월(2015~2024)보다 빠른 행이 생겼다 → 시스템 목업은 가동년월 30일 뒤 ~ 오늘 사이. 기존 개발 DB의 EF1 목업은 진단일 2020-06-01이라 다시 만들기 전까지 상당수(복사본 125대 중 69대)가 평가 불가로 보인다 — `python -m app.db.seed --ef-code EF1 --rows <N> --reset`(EF1만 지우고 다시 만듦).
 - 설치 초기(진단 시점 사용년수가 짧을 때) 연평균이 크게 나오는 성질은 원본 그대로 둔다(2026-11-19 결정).
 - 원본 대조 수정본 `ref_data_revised/schema_eflms.py`에도 같은 공식(평가 불가 처리 포함).
+
+## 진단 이력 — Stage 24-1(2026-12-07, 사용자 결정, 마이그레이션 `d2f6a8c4e0b3`)
+
+진단일이 있는 입력 묶음을 진단일별로 쌓고, 점수는 **묶음마다 가장 최근 진단**으로 계산한다. 묶음은 유형 모듈의 `DIAGNOSIS_GROUPS`(규칙·코드 `backend/app/services/diagnosis_history.py`):
+
+| 유형 | 묶음 | 진단일 | 묶이는 입력 | 이력 표의 감점 |
+|---|---|---|---|---|
+| EF1 | DGA(유중가스 분석) | `dga_diag_time` | `dga_h2`·`dga_c2h2`·`dga_c2h4`·`dga_c2h6`·`dga_ch4`·`dga_c3h8`·`dga_co`·`dga_co2` | `dga_minus` |
+| EF1 | Furan 분석 | `furan_diag_time` | `furan_5H2F`·`furan_2FOL`·`furan_2FAL`·`furan_2ACF`·`furan_5M2F` | `furan_minus` |
+| EF1 | 절연내력시험(2026-12-08) | `dielec_str_te_time` | `dielec_str_te_avg` | `dielec_str_te_minus` |
+| EF1 | 산가도시험(2026-12-08) | `acid_measure_time` | `acid_measure_val` | `acid_measure_minus` |
+| EF1 | 수분시험(2026-12-08) | `moisture_diag_time` | `moisture_rslt` | `moisture_minus` |
+| EF2 | SF6 가스 분석 | `sf6_diag_time` | `sf6_so2`·`sf6_leak`·`sf6_h2o`·`sf6_purity` | `sf6_minus` |
+| EF3 | 설비상태 진단(안전공사) | `recent_diag_date` | POF 진단값 전체(설비상태 `cable_condition`: 최대부하·온도·열화상·PD·시스순환전류·SVL·피뢰기 누설전류·접속함 외관·이동량과 그 측정값). 회선별용량(제원)·가동년월은 설비 정보라 묶지 않음 | `pof` |
+
+- 저장: 공통 표 `diagnosis_history`(`equipment_id` FK, `group_key`, `diag_date`, `values_json`, `recorded_at`, `UNIQUE(equipment_id, group_key, diag_date)`). 유형 입력 테이블(예: `gis_sf6_reading`)은 그대로 **현재값**(= 가장 최근 진단)이라 계산·화면·점수 갱신 코드는 바뀌지 않았다. 이 기능 전에 저장된 현재값은 표에 없으므로 "그 진단일의 이력 1건"으로 함께 보고 다음 반영 때 적는다(마이그레이션은 표만 만든다).
+- 설비 파일 여러 줄: 묶음이 있는 유형은 같은 설비를 진단일만 다르게 여러 줄 넣을 수 있다(묶음이 없는 EF4~EF7은 지금처럼 중복 거부). 설비마다 한 행으로 모은다 — **진단이 아닌 항목은 진단일이 가장 최근인 줄**(줄의 진단일 = 그 줄 묶음 진단일 중 가장 늦은 날, 같으면 아래 줄), **묶음 값은 파일 + DB 이력 중 가장 최근 진단**. 같은 설비·묶음·진단일은 한 건(다시 넣으면 그 날짜 값을 바꿈). 옛 진단을 나중에 넣으면 이력에만 더해지고 점수는 그대로.
+- 진단일 N/A(2026-12-08 변경 — 처음엔 여러 줄이면 행 오류): 여러 줄 중 어떤 줄의 묶음 진단일이 N/A면 **그 줄엔 그 진단이 없는 것**으로 보고 건너뛴다(해마다 모든 시험을 하지 않는 실제 데이터). 그 묶음의 현재값은 다른 줄·DB 이력의 가장 최근 진단. 진단일이 N/A인데 값이 적혀 있으면 이력에 넣지 않고 임포트 안내("진단일이 N/A라 이 줄의 값은 이력에 넣지 않음"). 한 줄뿐인 설비의 진단일 N/A는 지금처럼 그 줄 값을 현재값으로만 저장(이력 없음).
+- 행 오류: 여러 줄인데 **진단일이 하나도 없는 줄**(어느 진단인지 모름 — 묶음이 하나인 EF2·EF3은 진단일 N/A 줄이 여기에 해당), 묶음 진단일 조합(N/A 자리 포함)이 같은 줄(다른 진단이 아니라 같은 설비 중복 — 지금처럼 거부), 같은 묶음·진단일인데 값이 다른 줄(묶음이 여럿인 EF1에서 DGA 진단일은 같고 Furan만 다른 경우 등).
+- 빈 값 경고(2026-12-08): 점수에 쓰는 진단(진단일 있음)에 빈(N/A) 칸이 있으면 임포트 결과 경고에 묶음마다 한 줄(설비 10대까지 이름·진단일·빈 칸, 나머지 "외 N대"). 계산은 공통 N/A 규칙 그대로 — 그 칸을 읽는 판정은 감점 0, EF1 DGA는 있는 가스로 판정(아래 "값 없음(N/A) 처리"). 이전 진단 값으로 채우지 않는다(다른 날짜 값을 섞어 판정하지 않음).
+- 같은 내용(현재값·이력·미등록 컬럼 모두 같음)이면 반영하지 않는다. 옛 진단 하나만 더해도 바뀐 것으로 본다.
+- 교체(`--replace`)는 그 유형 설비와 함께 이력도 지우고 파일 내용으로 다시 쌓는다. 설비를 지우면 이력도 지운다(점수 이력·변경 이력은 남음).
+- 변경 기록·되돌리기: 설비 행의 before/after에 `_history`(묶음별 진단일·값)가 들어가고, 되돌리면 이력도 그때 값으로 돌아간다(이 기능 전 기록은 이력을 건드리지 않음).
+- 화면(2026-12-07 안 1): 설비 상세 "원본 데이터 전체 보기"에서 진단일 줄 옆 `이력 N건` 칩이나 묶음의 값 줄(예: 수분)을 누르면 **화면 가운데 팝업**으로 이력이 열린다(2026-12-08 — 처음엔 3열 아래 펼침이었다). 닫기는 ✕·Esc·바깥 클릭(닫으면 연 칩으로 포커스 복귀), 머리의 **묶음 탭**으로 같은 설비의 다른 묶음(변압기 DGA·Furan·절연내력·산가도·수분)으로 바로 넘어간다(이력이 없는 묶음은 탭에서 뺌), 휴대폰 폭은 전체 화면. 본문은 왼쪽 표(항목 × 진단일: 진단일이 열로 과거 → 최근, 마지막 행 감점, 점수 반영 열 표시, 행 이름을 누르면 그 항목 그래프 — EF3처럼 항목이 많아도 옆으로 넓어지지 않고, 진단이 많이 쌓이면 표 칸 안에서 가로 스크롤), 오른쪽 항목 탭 + 그래프(숫자 = 꺾은선 + 감점 기준선, 글자 = 진단별 상태 점, 감점 = 막대). 한 번에 한 묶음, 다른 설비를 고르거나 원본 데이터를 접으면 닫힘. 개발 DB 목업 이력: EF2 SF6(2021~2025, 열화 4대), EF1 DGA·절연내력·산가도·수분(2021~2025, 열화 5대)·Furan(2021~2025, 가동 1년 미만인 해는 뺌, 열화 3대) — EF1은 `backend/sample_data/ef1/sample_history.dat`. API `EquipmentDetail.diagnosis_history`(묶음별 `columns`(dtype 포함)·`entries`·`charts`).
+- 그래프 탭·기준(`DIAGNOSIS_GROUPS`의 `charts`): EF2 수분(150·300 초과)·순도(95 이하, 수분 150 초과일 때만)·SO₂(1 이상)·누기(있음), EF1 DGA 판정 가스 8종(H₂·C₂H₂·C₂H₄·C₂H₆·CH₄·C₃H₈·CO·CO₂, 추적관리1·2·이상 단계)·Furan 5종(기준선 없음, 합계 ÷ 사용년수 판정)·절연내력 평균값(20 **미만** 부적합 — 기준 비교 `lt` 추가)·산가도(0.2 이상 요주의, 0.4 이상 부적합)·수분(40 이상 요주의, 50 초과 이상), EF3 진단결과 4종(요주의·이상)·접속함 외관(이상)·케이블이동량(1·3·5 초과)·최고온도·상간온도차(고장률 식에 연속으로 들어가 기준선 없음). 순도 97 이하는 수분 150 초과면 이미 −10이라 점수를 바꾸지 않아 기준선에서 뺐다. 기준선 바로 위·아래와 감점 값을 실제 계산기에 넣어 감점이 달라지는지 `tests/test_diagnosis_history.py`가 확인한다. 임포트 결과·관리자 미리보기에 "진단 이력" 안내(여러 줄 설비, 이력에만 더해지는 옛 진단).
+- 다음 단계(24-2): 이력 전용 파일(`factory_code`·설비명·진단일·묶음 값만) 넣기·내려받기.
 
 ## 한글 항목명 행 (Stage 22-9, 2026-11-24)
 

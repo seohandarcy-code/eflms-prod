@@ -8,6 +8,10 @@
 - **Furan 연평균 = 합계 ÷ 진단 시점 사용년수(2026-11-19, 사용자 결정)**: 원본은 오늘까지의 운전년수로 나눠 측정값이
   그대로여도 해가 갈수록 판정이 좋아졌다(5개년 예측에서 POF 상승, 설치 18일 이내는 0으로 나눔). 이제 (Furan 진단일 -
   가동년월)로 나눠 기준일과 무관하다. 진단일 ≤ 가동년월이면 평가 불가(감점 0, 임포트 경고). 새 계산 칸 furan_diag_year.
+- **변압기 로직 개정(2026-12-07, 사용자 수정본 → ref_data_revised/schema_eflms.py)**: DGA 감점을 POF 합계에 더한다
+  (원본은 합산 줄이 주석 처리돼 감점 사유에만 보였다). 절연내력은 평균값을 직접 입력(측정값 6개·계산 칸 평균 삭제),
+  진단일 3개(절연내력·산가도·수분시험)와 절연유(oil_type, 계산에 안 씀) 추가, DGA O₂·N₂·변동 삭제(IGNORED_COLUMNS),
+  보호요소 3개 이상 0 / 2개 −2 / 2개 미만 −4.
 - **감점 소수 계산(2026-11-19, 사용자 결정)**: 원본이 감점을 정수로 만들던 floor()/round()/int()를 빼고 소수 그대로
   계산한다(경과연수 감점 = -운전년수 등). 감점 항목은 na.evaluate()가 float·소수 첫째 자리로 통일한다(rounding.py).
 
@@ -104,6 +108,8 @@ INPUT_COLUMNS = [
     {"name": "voltage", "label": "전압", "dtype": "int", "generator": lambda: random.choice([22900, 154000])},
     {"name": "ONAN_val", "label": "자냉식용량", "dtype": "int", "generator": lambda: random.choice([25, 30, 35, 80])},
     {"name": "ONAF_val", "label": "풍냉식용량", "dtype": "float", "generator": lambda: random.choice([30, 37.5, 43.75, 100])},
+    # 절연유 종류(2026-12-07) — 지금은 저장·표시만 하고 계산에는 쓰지 않는다
+    {"name": "oil_type", "label": "절연유", "dtype": "str", "generator": lambda: random.choice(["광유", "식물유"])},
     {
         "name": "operation_start_time",
         "label": "가동년월",
@@ -119,18 +125,14 @@ INPUT_COLUMNS = [
     {"name": "dga_c3h8", "label": "dga_c3h8", "dtype": "int", "generator": lambda: random.randint(0, 100)},
     {"name": "dga_co", "label": "dga_co", "dtype": "int", "generator": lambda: random.randint(50, 650)},
     {"name": "dga_co2", "label": "dga_co2", "dtype": "int", "generator": lambda: random.randint(500, 3000)},
-    {"name": "dga_o2", "label": "dga_o2", "dtype": "int", "generator": lambda: random.randint(9100, 30000)},
-    {"name": "dga_n2", "label": "dga_n2", "dtype": "int", "generator": lambda: random.randint(30000, 100000)},
-    {"name": "dga_fluc", "label": "dga_fluc", "dtype": "int", "generator": lambda: random.choice([1, -1, -17, 30, 60])},
     {"name": "load_percent", "label": "부하율", "dtype": "float", "generator": lambda: random.randint(0, 1000) / 10},
     {"name": "coil_max_temp", "label": "권선최고온도", "dtype": "int", "generator": lambda: random.randint(40, 60)},
-    {"name": "dielec_str_te_1", "label": "절연내력시험_1", "dtype": "float", "generator": lambda: random.randint(300, 600) / 10},
-    {"name": "dielec_str_te_2", "label": "절연내력시험_2", "dtype": "float", "generator": lambda: random.randint(300, 600) / 10},
-    {"name": "dielec_str_te_3", "label": "절연내력시험_3", "dtype": "float", "generator": lambda: random.randint(300, 600) / 10},
-    {"name": "dielec_str_te_4", "label": "절연내력시험_4", "dtype": "float", "generator": lambda: random.randint(300, 600) / 10},
-    {"name": "dielec_str_te_5", "label": "절연내력시험_5", "dtype": "float", "generator": lambda: random.randint(300, 600) / 10},
-    {"name": "dielec_str_te_6", "label": "절연내력시험_6", "dtype": "float", "generator": lambda: random.randint(300, 600) / 10},
+    # 절연내력·산가도·수분시험 진단일(2026-12-07) — 목업은 Furan처럼 가동년월과 오늘 사이(generate_input_row)
+    {"name": "dielec_str_te_time", "label": "절연내력시험진단일", "dtype": "date", "generator": None},
+    {"name": "dielec_str_te_avg", "label": "절연내력시험_평균값", "dtype": "float", "generator": lambda: random.randint(500, 1500) / 10},
+    {"name": "acid_measure_time", "label": "산가도시험진단일", "dtype": "date", "generator": None},
     {"name": "acid_measure_val", "label": "산가도시험측정값", "dtype": "float", "generator": lambda: random.choice([0.02, 0.03])},
+    {"name": "moisture_diag_time", "label": "수분시험진단일", "dtype": "date", "generator": None},
     {"name": "moisture_rslt", "label": "수분시험결과", "dtype": "float", "generator": lambda: random.randint(150, 350) / 10},
     # 목업 진단일은 가동년월과 오늘 사이(2026-11-19 — 원본 목업은 2020-06-01 고정이라 가동일보다 빠른 진단일이 생겼다)
     {"name": "furan_diag_time", "label": "Furan진단일", "dtype": "date", "generator": None},
@@ -167,8 +169,16 @@ INPUT_COLUMNS = [
 def generate_input_row() -> dict:
     row = {col["name"]: col["generator"]() for col in INPUT_COLUMNS if col["generator"] is not None}
     start = row["operation_start_time"]
-    row["furan_diag_time"] = start + timedelta(days=random.randint(30, max(30, (date.today() - start).days)))
+    for name in ("furan_diag_time", "dielec_str_te_time", "acid_measure_time", "moisture_diag_time"):
+        row[name] = start + timedelta(days=random.randint(30, max(30, (date.today() - start).days)))
     return row
+
+
+# 원본(이전 양식)에 있었지만 2026-12-07 개정으로 뺀 입력 — 옛 양식 파일이 와도 저장하지 않고 건너뛴다(결과에 "사용 안 하는 컬럼")
+IGNORED_COLUMNS = (
+    "dga_o2", "dga_n2", "dga_fluc",
+    "dielec_str_te_1", "dielec_str_te_2", "dielec_str_te_3", "dielec_str_te_4", "dielec_str_te_5", "dielec_str_te_6",
+)
 
 
 # ------------------------------------------------------------------
@@ -178,32 +188,33 @@ def dga_tcg_cal(row):
     return row["dga_h2"] + row["dga_c2h2"] + row["dga_c2h4"] + row["dga_c2h6"] + row["dga_ch4"] + row["dga_c3h8"]
 
 
+DGA_GASES = ("dga_h2", "dga_c2h2", "dga_c2h4", "dga_c2h6", "dga_ch4", "dga_c3h8", "dga_co", "dga_co2")
+# 판정 순서(원본 그대로) — (가스, 기준, 등급). 위에서부터 보고 처음 넘는 기준의 등급
+_DGA_STEPS = (
+    ("dga_h2", 800, "이상"), ("dga_h2", 400, "추적관리2"), ("dga_h2", 200, "추적관리1"),
+    ("dga_c2h2", 1, "이상"),
+    ("dga_c2h4", 500, "이상"), ("dga_c2h4", 200, "추적관리2"), ("dga_c2h4", 100, "추적관리1"),
+    ("dga_c2h6", 750, "이상"), ("dga_c2h6", 350, "추적관리2"), ("dga_c2h6", 200, "추적관리1"),
+    ("dga_ch4", 750, "이상"), ("dga_ch4", 250, "추적관리2"), ("dga_ch4", 150, "추적관리1"),
+    ("dga_c3h8", 750, "이상"), ("dga_c3h8", 250, "추적관리2"), ("dga_c3h8", 150, "추적관리1"),
+    ("dga_co", 1200, "추적관리2"), ("dga_co", 800, "추적관리1"),
+    ("dga_co2", 7000, "추적관리2"), ("dga_co2", 5000, "추적관리1"),
+)
+
+
 def dga_diag_cal(row):
-    a, b, c = row["dga_h2"], row["dga_c2h2"], row["dga_c2h4"]
-    d, e, f = row["dga_c2h6"], row["dga_ch4"], row["dga_c3h8"]
-    g, h = row["dga_co"], row["dga_co2"]
-    i = row["dga_co2"] / row["dga_co"]
-    if a > 800: return '이상'
-    if a > 400: return '추적관리2'
-    if a > 200: return '추적관리1'
-    if b > 1: return '이상'
-    if c > 500: return '이상'
-    if c > 200: return '추적관리2'
-    if c > 100: return '추적관리1'
-    if d > 750: return '이상'
-    if d > 350: return '추적관리2'
-    if d > 200: return '추적관리1'
-    if e > 750: return '이상'
-    if e > 250: return '추적관리2'
-    if e > 150: return '추적관리1'
-    if f > 750: return '이상'
-    if f > 250: return '추적관리2'
-    if f > 150: return '추적관리1'
-    if g > 1200: return '추적관리2'
-    if g > 800: return '추적관리1'
-    if h > 7000: return '추적관리2'
-    if h > 5000: return '추적관리1'
-    if i < 3: return '추적관리1'
+    """원본 판정 그대로 + 빈 가스 처리(2026-12-08 사용자 결정): 빈(N/A) 가스는 기준을 넘지 않은 것으로 보고 있는 가스로
+    판정한다(이전엔 하나만 비어도 판정 전체가 멈춰 감점 0). CO₂/CO 비는 둘 다 있고 CO > 0일 때만(CO 0은 이전엔 계산 실패).
+    8종이 모두 비면 판정 없음(null → 감점 0). row.get은 N/A 규칙(na.py)의 '읽으면 멈춤'을 거치지 않고 null을 돌려준다."""
+    gas = {k: row.get(k) for k in DGA_GASES}
+    if all(v is None for v in gas.values()):
+        return None
+    for name, limit, grade in _DGA_STEPS:
+        if gas[name] is not None and gas[name] > limit:
+            return grade
+    co, co2 = gas["dga_co"], gas["dga_co2"]
+    if co is not None and co2 is not None and co > 0 and co2 / co < 3:
+        return '추적관리1'
     return '정상'
 
 
@@ -337,8 +348,9 @@ def noise_minus_cal(row):
 
 
 def pof_minus_cal(row):
+    # DGA 감점 합산(2026-12-07 변압기 로직 개정 — 원본은 dga_minus를 빼고 더했다)
     return (
-        row["age_minus"] + row["load_minus"] + row["temp_minus"]
+        row["age_minus"] + row["dga_minus"] + row["load_minus"] + row["temp_minus"]
         + row["dielec_str_te_minus"] + row["acid_measure_minus"] + row["moisture_minus"]
         + row["furan_minus"] + row["part_discharge_minus"] + row["oltc_96T_minus"]
         + row["oltc_minus"] + row["thermal_img_minus"] + row["noise_minus"]
@@ -446,8 +458,8 @@ def offline_safety_minus_cal(row):
 
 def sec_minus_cal(row):
     s = row["sec_num"]
-    if s >= 4: return 0
-    if s >= 3: return -2
+    if s >= 3: return 0  # 2026-12-07 개정: 3개 이상 0 / 2개 −2 / 2개 미만 −4(이전 4·3)
+    if s >= 2: return -2
     return -4
 
 
@@ -507,13 +519,6 @@ CALCULATED_COLUMNS = [
     {"name": "dga_minus", "formula": dga_minus_cal},
     {"name": "load_minus", "formula": load_minus_cal},
     {"name": "temp_minus", "formula": temp_minus_cal},
-    {
-        "name": "dielec_str_te_avg",
-        "formula": lambda row: (
-            row["dielec_str_te_1"] + row["dielec_str_te_2"] + row["dielec_str_te_3"]
-            + row["dielec_str_te_4"] + row["dielec_str_te_5"] + row["dielec_str_te_6"]
-        ) / 6,
-    },
     {"name": "dielec_str_te_diag", "formula": dielec_str_te_diag_cal},
     {"name": "dielec_str_te_minus", "formula": dielec_str_te_minus_cal},
     {"name": "acid_measure_desc", "formula": acid_measure_desc_cal},
@@ -585,6 +590,7 @@ async def ingest_domain(row: dict, equipment_id: int, session: AsyncSession) -> 
             updated_at=row["today"],
             onan_val=row["ONAN_val"],
             onaf_val=row["ONAF_val"],
+            oil_type=row["oil_type"],
         )
     )
 
@@ -600,9 +606,6 @@ async def ingest_domain(row: dict, equipment_id: int, session: AsyncSession) -> 
             dga_c3h8=row["dga_c3h8"],
             dga_co=row["dga_co"],
             dga_co2=row["dga_co2"],
-            dga_o2=row["dga_o2"],
-            dga_n2=row["dga_n2"],
-            dga_fluc=row["dga_fluc"],
         )
     )
 
@@ -622,12 +625,8 @@ async def ingest_domain(row: dict, equipment_id: int, session: AsyncSession) -> 
         DielectricTest(
             equipment_id=equipment_id,
             measured_at=row["today"],
-            dielec_str_te_1=row["dielec_str_te_1"],
-            dielec_str_te_2=row["dielec_str_te_2"],
-            dielec_str_te_3=row["dielec_str_te_3"],
-            dielec_str_te_4=row["dielec_str_te_4"],
-            dielec_str_te_5=row["dielec_str_te_5"],
-            dielec_str_te_6=row["dielec_str_te_6"],
+            diag_time=row["dielec_str_te_time"],
+            dielec_str_te_avg=row["dielec_str_te_avg"],
         )
     )
 
@@ -635,7 +634,9 @@ async def ingest_domain(row: dict, equipment_id: int, session: AsyncSession) -> 
         OilTest(
             equipment_id=equipment_id,
             measured_at=row["today"],
+            acid_measure_time=row["acid_measure_time"],
             acid_measure_val=row["acid_measure_val"],
+            moisture_diag_time=row["moisture_diag_time"],
             moisture_rslt=row["moisture_rslt"],
         )
     )
@@ -702,7 +703,6 @@ async def ingest_scores(row: dict, equipment_id: int, session: AsyncSession) -> 
             dga_minus=row["dga_minus"],
             load_minus=row["load_minus"],
             temp_minus=row["temp_minus"],
-            dielec_str_te_avg=row["dielec_str_te_avg"],
             dielec_str_te_diag=row["dielec_str_te_diag"],
             dielec_str_te_minus=row["dielec_str_te_minus"],
             acid_measure_desc=row["acid_measure_desc"],
@@ -752,11 +752,11 @@ async def ingest_scores(row: dict, equipment_id: int, session: AsyncSession) -> 
 # 4. 조회 (Stage 8-4)
 # ------------------------------------------------------------------
 # 감점 항목 메타데이터 — 화면의 감점 사유/가이드가 이걸 쓴다(기존 frontend scoreBreakdown.ts 라벨 그대로).
-# dga_minus는 원본 공식에서 pof_minus 합산이 주석 처리돼 있어 summed=False로 표시한다.
+# dga_minus는 2026-12-07 개정부터 POF 합계에 더한다(이전엔 원본대로 summed=False).
 BREAKDOWN = {
     "pof": [
         {"field": "age_minus", "label": "경과연수"},
-        {"field": "dga_minus", "label": "DGA(유중가스)", "summed": False},
+        {"field": "dga_minus", "label": "DGA(유중가스)"},
         {"field": "load_minus", "label": "부하율"},
         {"field": "temp_minus", "label": "운전온도"},
         {"field": "dielec_str_te_minus", "label": "절연내력시험"},
@@ -833,17 +833,17 @@ FORMULA_DOCS = [
             fd.example("H₂ 450 → 추적관리2 → −24", -24.0, **{**_GAS0, "dga_h2": 450}),
             fd.example("C₂H₂ 2 → 이상 → −36", -36.0, **{**_GAS0, "dga_c2h2": 2}),
             fd.example("H₂ 250 · C₂H₂ 2 → H₂가 먼저 판정돼 추적관리1 → −12", -12.0, **{**_GAS0, "dga_h2": 250, "dga_c2h2": 2}),
+            fd.example("H₂ 450 · CO 빈 값(N/A) → 있는 가스로 판정해 추적관리2 → −24", -24.0, **{**_GAS0, "dga_h2": 450, "dga_co": None}),
         ],
         note="표의 위쪽 가스부터 차례로 보고, 처음 기준을 넘는 가스의 등급으로 판정합니다(가장 나쁜 등급이 아님 — 원본 순서 그대로). "
-             "원본 수식에서 POF 합계에 더하지 않아 점수에는 반영되지 않습니다.",
+             "빈(N/A) 가스는 기준을 넘지 않은 것으로 보고 있는 가스로 판정하고, CO₂ ÷ CO는 둘 다 있고 CO가 0보다 클 때만 봅니다. "
+             "8종이 모두 비면 판정하지 않습니다(감점 0). 2026-12-07 개정부터 POF 합계에 더합니다.",
     ),
     fd.steps("load_minus", "load_percent", [(81, -20), (71, -15), (61, -10), (51, -5)], op="ge", var_label="부하율", unit="%"),
     fd.steps("temp_minus", "coil_max_temp", [(90, -36), (80, -24), (70, -12)], var_label="권선최고온도", unit="℃"),
     fd.steps(
-        "dielec_str_te_minus", "dielec_str_te_avg", [(20, 0)], op="ge", otherwise=-8, var_label="절연내력 평균",
-        inputs=[f"dielec_str_te_{i}" for i in range(1, 7)],
-        tex=r"\text{평균} = \dfrac{\text{절연내력시험}_1 + \cdots + \text{절연내력시험}_6}{6}",
-        note="평균 20 이상 적합, 미만 부적합.",
+        "dielec_str_te_minus", "dielec_str_te_avg", [(20, 0)], op="ge", otherwise=-8, var_label="절연내력 평균값",
+        note="입력한 평균값 20 이상 적합, 미만 부적합.",
     ),
     fd.steps("acid_measure_minus", "acid_measure_val", [(0.4, -8), (0.2, -4)], op="ge", var_label="산가도 측정값",
              note="0.4 이상 부적합, 0.2 이상 요주의, 그 밖 적합."),
@@ -894,12 +894,57 @@ FORMULA_DOCS = [
     # DOF
     fd.mapping("redundancy_minus", "redundancy", {"N+N": 0, "N+1": -18, "N+0": -36}, default=-36),
     *(fd.mapping(field, var, {"미적용": minus, "적용": 0}) for field, var, minus in _APPLIED[:3]),
-    fd.steps("sec_minus", "sec_num", [(4, 0), (3, -2)], op="ge", otherwise=-4, var_label="보호요소수량"),
+    fd.steps("sec_minus", "sec_num", [(3, 0), (2, -2)], op="ge", otherwise=-4, var_label="보호요소수량"),
     fd.steps("alarm_minus", "alarm_num", [(5, 0), (4, -1), (3, -2)], op="ge", otherwise=-3, var_label="알람요소수량"),
     *(fd.mapping(field, var, {"미적용": minus, "적용": 0}) for field, var, minus in _APPLIED[3:]),
 ]
 FORMULA_NOTES = [
     "등급표에 '정상'·'양호'로 적힌 항목은 그 밖의 어떤 표기든 감점 쪽(표의 감점 값)으로 계산합니다.",
+]
+
+# 진단 이력(Stage 24-1, app/services/diagnosis_history.py) — 진단일이 있는 묶음은 진단일별로 쌓고 가장 최근 진단으로 점수를 낸다.
+# DGA·Furan(2026-12-07) + 절연내력·산가도·수분시험(2026-12-08, 변압기 로직 개정으로 진단일이 생김).
+DIAGNOSIS_GROUPS = [
+    {"key": "dga", "label": "DGA(유중가스 분석)", "date": "dga_diag_time",
+     "fields": ["dga_h2", "dga_c2h2", "dga_c2h4", "dga_c2h6", "dga_ch4", "dga_c3h8", "dga_co", "dga_co2"],
+     "score_field": "dga_minus", "score_label": "DGA 감점",
+     "missing_note": "빈 가스는 기준을 넘지 않은 것으로 보고 있는 가스로 판정(8종 모두 비면 감점 0)",
+     # 이력 그래프 탭 = 판정에 쓰는 가스 전부. 기준선은 판정 단계(추적관리1·2·이상)
+     "charts": {
+         "dga_h2": {"limits": [{"value": 200, "op": "gt", "label": "추적관리1"}, {"value": 400, "op": "gt", "label": "추적관리2"},
+                               {"value": 800, "op": "gt", "label": "이상"}]},
+         "dga_c2h2": {"limits": [{"value": 1, "op": "gt", "label": "이상"}]},
+         "dga_c2h4": {"limits": [{"value": 100, "op": "gt", "label": "추적관리1"}, {"value": 200, "op": "gt", "label": "추적관리2"},
+                                 {"value": 500, "op": "gt", "label": "이상"}]},
+         "dga_c2h6": {"limits": [{"value": 200, "op": "gt", "label": "추적관리1"}, {"value": 350, "op": "gt", "label": "추적관리2"},
+                                 {"value": 750, "op": "gt", "label": "이상"}]},
+         "dga_ch4": {"limits": [{"value": 150, "op": "gt", "label": "추적관리1"}, {"value": 250, "op": "gt", "label": "추적관리2"},
+                                {"value": 750, "op": "gt", "label": "이상"}]},
+         "dga_c3h8": {"limits": [{"value": 150, "op": "gt", "label": "추적관리1"}, {"value": 250, "op": "gt", "label": "추적관리2"},
+                                 {"value": 750, "op": "gt", "label": "이상"}]},
+         "dga_co": {"limits": [{"value": 800, "op": "gt", "label": "추적관리1"}, {"value": 1200, "op": "gt", "label": "추적관리2"}],
+                    "note": "CO₂/CO 비 3 미만도 추적관리1"},
+         "dga_co2": {"limits": [{"value": 5000, "op": "gt", "label": "추적관리1"}, {"value": 7000, "op": "gt", "label": "추적관리2"}]},
+     }},
+    {"key": "furan", "label": "Furan 분석", "date": "furan_diag_time",
+     "fields": ["furan_5H2F", "furan_2FOL", "furan_2FAL", "furan_2ACF", "furan_5M2F"],
+     "score_field": "furan_minus", "score_label": "Furan 감점",
+     # Furan 감점은 5종 합계 ÷ 진단 시점 사용년수로 판정 — 칸마다 고정 기준선이 없어 추이만 그린다
+     "charts": {"furan_2FAL": {}, "furan_5H2F": {}, "furan_2FOL": {}, "furan_2ACF": {}, "furan_5M2F": {}}},
+    {"key": "dielectric", "label": "절연내력시험", "date": "dielec_str_te_time",
+     "fields": ["dielec_str_te_avg"],
+     "score_field": "dielec_str_te_minus", "score_label": "절연내력 감점",
+     "charts": {"dielec_str_te_avg": {"limits": [{"value": 20, "op": "lt", "label": "부적합"}]}}},
+    {"key": "acid", "label": "산가도시험", "date": "acid_measure_time",
+     "fields": ["acid_measure_val"],
+     "score_field": "acid_measure_minus", "score_label": "산가도 감점",
+     "charts": {"acid_measure_val": {"limits": [{"value": 0.2, "op": "ge", "label": "요주의"},
+                                                {"value": 0.4, "op": "ge", "label": "부적합"}]}}},
+    {"key": "moisture", "label": "수분시험", "date": "moisture_diag_time",
+     "fields": ["moisture_rslt"],
+     "score_field": "moisture_minus", "score_label": "수분 감점",
+     "charts": {"moisture_rslt": {"limits": [{"value": 40, "op": "ge", "label": "요주의"},
+                                             {"value": 50, "op": "gt", "label": "이상"}]}}},
 ]
 
 _DOMAIN_MODELS = (TransformerSpec, DgaReading, FuranReading, DielectricTest, OilTest, LoadCondition, PeriodicInspection, DesignAttribute, TransformerScoreDetail)
@@ -925,13 +970,17 @@ async def load_inputs(session: AsyncSession, equipment_id: int) -> tuple[dict, d
         "voltage": equipment.voltage,
         "ONAN_val": spec.onan_val,
         "ONAF_val": spec.onaf_val,
+        "oil_type": spec.oil_type,
         "operation_start_time": equipment.operation_start_time,
         "dga_diag_time": dga.diag_time,
-        **{f"dga_{k}": getattr(dga, f"dga_{k}") for k in ("h2", "c2h2", "c2h4", "c2h6", "ch4", "c3h8", "co", "co2", "o2", "n2", "fluc")},
+        **{f"dga_{k}": getattr(dga, f"dga_{k}") for k in ("h2", "c2h2", "c2h4", "c2h6", "ch4", "c3h8", "co", "co2")},
         "load_percent": load.load_percent,
         "coil_max_temp": load.coil_max_temp,
-        **{f"dielec_str_te_{i}": getattr(dielectric, f"dielec_str_te_{i}") for i in range(1, 7)},
+        "dielec_str_te_time": dielectric.diag_time,
+        "dielec_str_te_avg": dielectric.dielec_str_te_avg,
+        "acid_measure_time": oil.acid_measure_time,
         "acid_measure_val": oil.acid_measure_val,
+        "moisture_diag_time": oil.moisture_diag_time,
         "moisture_rslt": oil.moisture_rslt,
         "furan_diag_time": furan.diag_time,
         "furan_5H2F": furan.furan_5h2f,

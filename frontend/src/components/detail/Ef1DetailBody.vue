@@ -3,6 +3,8 @@
 // 패널의 "원본 데이터 전체 보기" 펼침 영역(요약 4줄은 2026-10-29 패널에서 뺐다 — 그 자리는 POF·COF·DOF 막대).
 // 스타일은 부모 패널이 :deep()으로 입힌다(raw-* 클래스).
 import type { Ef1TypeDetail } from "../../types/equipment";
+import DiagnosisChip from "./DiagnosisChip.vue";
+import DiagnosisField from "./DiagnosisField.vue";
 import { na } from "../../utils/formatValue";
 
 defineProps<{ typeDetail: Ef1TypeDetail }>();
@@ -23,18 +25,15 @@ defineProps<{ typeDetail: Ef1TypeDetail }>();
             <div class="raw-subgroup">
               <div class="raw-subtitle">DGA (유중가스)</div>
               <div class="raw-fields">
-                <div class="raw-field"><span>진단일</span><b>{{ na(typeDetail.dga.diag_time) }}</b></div>
-                <div class="raw-field"><span>H2</span><b>{{ na(typeDetail.dga.dga_h2) }}</b></div>
-                <div class="raw-field"><span>C2H2</span><b>{{ na(typeDetail.dga.dga_c2h2) }}</b></div>
-                <div class="raw-field"><span>C2H4</span><b>{{ na(typeDetail.dga.dga_c2h4) }}</b></div>
-                <div class="raw-field"><span>C2H6</span><b>{{ na(typeDetail.dga.dga_c2h6) }}</b></div>
-                <div class="raw-field"><span>CH4</span><b>{{ na(typeDetail.dga.dga_ch4) }}</b></div>
-                <div class="raw-field"><span>C3H8</span><b>{{ na(typeDetail.dga.dga_c3h8) }}</b></div>
-                <div class="raw-field"><span>CO</span><b>{{ na(typeDetail.dga.dga_co) }}</b></div>
-                <div class="raw-field"><span>CO2</span><b>{{ na(typeDetail.dga.dga_co2) }}</b></div>
-                <div class="raw-field"><span>O2</span><b>{{ na(typeDetail.dga.dga_o2) }}</b></div>
-                <div class="raw-field"><span>N2</span><b>{{ na(typeDetail.dga.dga_n2) }}</b></div>
-                <div class="raw-field"><span>변동</span><b>{{ na(typeDetail.dga.dga_fluc) }}</b></div>
+                <div class="raw-field"><span>진단일<DiagnosisChip group="dga" /></span><b>{{ na(typeDetail.dga.diag_time) }}</b></div>
+                <DiagnosisField field="dga_h2" label="H2">{{ na(typeDetail.dga.dga_h2) }}</DiagnosisField>
+                <DiagnosisField field="dga_c2h2" label="C2H2">{{ na(typeDetail.dga.dga_c2h2) }}</DiagnosisField>
+                <DiagnosisField field="dga_c2h4" label="C2H4">{{ na(typeDetail.dga.dga_c2h4) }}</DiagnosisField>
+                <DiagnosisField field="dga_c2h6" label="C2H6">{{ na(typeDetail.dga.dga_c2h6) }}</DiagnosisField>
+                <DiagnosisField field="dga_ch4" label="CH4">{{ na(typeDetail.dga.dga_ch4) }}</DiagnosisField>
+                <DiagnosisField field="dga_c3h8" label="C3H8">{{ na(typeDetail.dga.dga_c3h8) }}</DiagnosisField>
+                <DiagnosisField field="dga_co" label="CO">{{ na(typeDetail.dga.dga_co) }}</DiagnosisField>
+                <DiagnosisField field="dga_co2" label="CO2">{{ na(typeDetail.dga.dga_co2) }}</DiagnosisField>
                 <div class="raw-field"><span>TCG</span><b>{{ na(typeDetail.score_detail.dga_tcg) }}</b></div>
                 <div class="raw-field"><span>판정</span><b>{{ na(typeDetail.score_detail.dga_diag) }}</b></div>
                 <div class="raw-field"><span>감점</span><b class="neg">{{ na(typeDetail.score_detail.dga_minus, { digits: 1 }) }}</b></div>
@@ -44,12 +43,12 @@ defineProps<{ typeDetail: Ef1TypeDetail }>();
             <div class="raw-subgroup">
               <div class="raw-subtitle">Furan</div>
               <div class="raw-fields">
-                <div class="raw-field"><span>진단일</span><b>{{ na(typeDetail.furan.diag_time) }}</b></div>
-                <div class="raw-field"><span>5H2F</span><b>{{ na(typeDetail.furan.furan_5h2f) }}</b></div>
-                <div class="raw-field"><span>2FOL</span><b>{{ na(typeDetail.furan.furan_2fol) }}</b></div>
-                <div class="raw-field"><span>2FAL</span><b>{{ na(typeDetail.furan.furan_2fal) }}</b></div>
-                <div class="raw-field"><span>2ACF</span><b>{{ na(typeDetail.furan.furan_2acf) }}</b></div>
-                <div class="raw-field"><span>5M2F</span><b>{{ na(typeDetail.furan.furan_5m2f) }}</b></div>
+                <div class="raw-field"><span>진단일<DiagnosisChip group="furan" /></span><b>{{ na(typeDetail.furan.diag_time) }}</b></div>
+                <DiagnosisField field="furan_5H2F" label="5H2F">{{ na(typeDetail.furan.furan_5h2f) }}</DiagnosisField>
+                <DiagnosisField field="furan_2FOL" label="2FOL">{{ na(typeDetail.furan.furan_2fol) }}</DiagnosisField>
+                <DiagnosisField field="furan_2FAL" label="2FAL">{{ na(typeDetail.furan.furan_2fal) }}</DiagnosisField>
+                <DiagnosisField field="furan_2ACF" label="2ACF">{{ na(typeDetail.furan.furan_2acf) }}</DiagnosisField>
+                <DiagnosisField field="furan_5M2F" label="5M2F">{{ na(typeDetail.furan.furan_5m2f) }}</DiagnosisField>
                 <div class="raw-field"><span>합계</span><b>{{ na(typeDetail.score_detail.furan_total) }}</b></div>
                 <div class="raw-field"><span>진단 시점 사용년수</span><b>{{ na(typeDetail.score_detail.furan_diag_year, { digits: 1, unit: "년" }) }}</b></div>
                 <div class="raw-field"><span>연간환산</span><b>{{ na(typeDetail.score_detail.furan_total_per_year, { digits: 2 }) }}</b></div>
@@ -61,13 +60,8 @@ defineProps<{ typeDetail: Ef1TypeDetail }>();
             <div class="raw-subgroup">
               <div class="raw-subtitle">절연내력시험</div>
               <div class="raw-fields">
-                <div class="raw-field"><span>1차</span><b>{{ na(typeDetail.dielectric.dielec_str_te_1) }}</b></div>
-                <div class="raw-field"><span>2차</span><b>{{ na(typeDetail.dielectric.dielec_str_te_2) }}</b></div>
-                <div class="raw-field"><span>3차</span><b>{{ na(typeDetail.dielectric.dielec_str_te_3) }}</b></div>
-                <div class="raw-field"><span>4차</span><b>{{ na(typeDetail.dielectric.dielec_str_te_4) }}</b></div>
-                <div class="raw-field"><span>5차</span><b>{{ na(typeDetail.dielectric.dielec_str_te_5) }}</b></div>
-                <div class="raw-field"><span>6차</span><b>{{ na(typeDetail.dielectric.dielec_str_te_6) }}</b></div>
-                <div class="raw-field"><span>평균</span><b>{{ na(typeDetail.score_detail.dielec_str_te_avg, { digits: 1 }) }}</b></div>
+                <div class="raw-field"><span>진단일<DiagnosisChip group="dielectric" /></span><b>{{ na(typeDetail.dielectric.diag_time) }}</b></div>
+                <DiagnosisField field="dielec_str_te_avg" label="평균값">{{ na(typeDetail.dielectric.dielec_str_te_avg, { digits: 1, unit: "kV" }) }}</DiagnosisField>
                 <div class="raw-field"><span>판정</span><b>{{ na(typeDetail.score_detail.dielec_str_te_diag) }}</b></div>
                 <div class="raw-field"><span>감점</span><b class="neg">{{ na(typeDetail.score_detail.dielec_str_te_minus, { digits: 1 }) }}</b></div>
               </div>
@@ -76,10 +70,13 @@ defineProps<{ typeDetail: Ef1TypeDetail }>();
             <div class="raw-subgroup">
               <div class="raw-subtitle">유중시험</div>
               <div class="raw-fields">
-                <div class="raw-field"><span>산가도</span><b>{{ na(typeDetail.oil.acid_measure_val) }}</b></div>
+                <div class="raw-field"><span>절연유</span><b>{{ na(typeDetail.spec.oil_type) }}</b></div>
+                <div class="raw-field"><span>산가도 진단일<DiagnosisChip group="acid" /></span><b>{{ na(typeDetail.oil.acid_measure_time) }}</b></div>
+                <DiagnosisField field="acid_measure_val" label="산가도">{{ na(typeDetail.oil.acid_measure_val) }}</DiagnosisField>
                 <div class="raw-field"><span>산가도 판정</span><b>{{ na(typeDetail.score_detail.acid_measure_desc) }}</b></div>
                 <div class="raw-field"><span>산가도 감점</span><b class="neg">{{ na(typeDetail.score_detail.acid_measure_minus, { digits: 1 }) }}</b></div>
-                <div class="raw-field"><span>수분</span><b>{{ na(typeDetail.oil.moisture_rslt) }}</b></div>
+                <div class="raw-field"><span>수분 진단일<DiagnosisChip group="moisture" /></span><b>{{ na(typeDetail.oil.moisture_diag_time) }}</b></div>
+                <DiagnosisField field="moisture_rslt" label="수분">{{ na(typeDetail.oil.moisture_rslt) }}</DiagnosisField>
                 <div class="raw-field"><span>수분 판정</span><b>{{ na(typeDetail.score_detail.moisture_desc) }}</b></div>
                 <div class="raw-field"><span>수분 감점</span><b class="neg">{{ na(typeDetail.score_detail.moisture_minus, { digits: 1 }) }}</b></div>
               </div>

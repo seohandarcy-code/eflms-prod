@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from "vue";
+import { computed, provide, ref, watch } from "vue";
 import { useEquipmentStore } from "../stores/equipment";
 import type { EquipmentDetail } from "../types/equipment";
 import { formatMonth } from "../utils/formatDate";
@@ -8,8 +8,10 @@ import { statusBg, statusColor, statusLabel } from "../utils/statusStyle";
 import PofDistributionChart from "./PofDistributionChart.vue";
 import ScoreProjectionChart from "./ScoreProjectionChart.vue";
 import { PROJECTION_NOTE } from "../utils/projection";
+import { createDiagnosisHistory, DIAGNOSIS_HISTORY } from "../utils/diagnosisHistoryContext";
 import Ef1DetailBody from "./detail/Ef1DetailBody.vue";
 import Ef2DetailBody from "./detail/Ef2DetailBody.vue";
+import DiagnosisHistory from "./detail/DiagnosisHistory.vue";
 import Ef3DetailBody from "./detail/Ef3DetailBody.vue";
 import Ef4DetailBody from "./detail/Ef4DetailBody.vue";
 import Ef5DetailBody from "./detail/Ef5DetailBody.vue";
@@ -22,6 +24,13 @@ const store = useEquipmentStore();
 const detail = ref<EquipmentDetail | null>(store.detailCache[props.equipmentId] ?? null);
 const loading = ref(false);
 const showRaw = ref(false);
+// 진단 이력 펼침(Stage 24-1, 안 1) — 원본 데이터의 칩·값 줄이 열고, 다른 설비를 고르거나 원본 데이터를 접으면 닫힌다
+const diagnosisHistory = createDiagnosisHistory(() => detail.value?.diagnosis_history ?? []);
+provide(DIAGNOSIS_HISTORY, diagnosisHistory);
+watch(() => props.equipmentId, () => diagnosisHistory.close());
+watch(showRaw, (shown) => {
+  if (!shown) diagnosisHistory.close();
+});
 
 watch(
   () => props.equipmentId,
@@ -127,6 +136,8 @@ const sameTypeList = computed(() => store.equipmentList.filter((item) => item.ef
           <Ef6DetailBody v-else-if="detail.type_detail.ef_code === 'EF6'" :type-detail="detail.type_detail" />
           <Ef7DetailBody v-else-if="detail.type_detail.ef_code === 'EF7'" :type-detail="detail.type_detail" />
         </div>
+        <!-- 진단 이력 팝업(2026-12-08) — 원본 데이터의 칩·값 줄이 열고, body로 옮겨 화면 가운데에 뜬다 -->
+        <DiagnosisHistory :equipment-name="`${detail.factory_code} / ${detail.equipment_name}`" />
       </div>
     </template>
   </div>

@@ -18,7 +18,7 @@ import {
 import DataRowEditor from "./DataRowEditor.vue";
 import ScoreRefreshCard from "./ScoreRefreshCard.vue";
 import { useAuthStore } from "../stores/auth";
-import { actionCountsOf, applyLines, DTYPE_LABEL, naSummary, ruleText, warningsOf } from "../utils/dataAdmin";
+import { actionCountsOf, applyLines, DTYPE_LABEL, naSummary, ruleText, warningsOf, historyNotesOf } from "../utils/dataAdmin";
 import { decodeFileBytes, errorKey, parsePasted, type PastedRow, type PastedTable } from "../utils/pasteData";
 import { typeLabel } from "../utils/formatValue";
 
@@ -505,6 +505,9 @@ onMounted(async () => {
         <ul v-if="warningsOf(checkResult).length" class="msg-list warn">
           <li v-for="(w, i) in warningsOf(checkResult)" :key="i">{{ w }}</li>
         </ul>
+        <ul v-if="historyNotesOf(checkResult).length" class="msg-list muted">
+          <li v-for="(n, i) in historyNotesOf(checkResult)" :key="i">진단 이력 · {{ n }}</li>
+        </ul>
 
         <div v-if="checkResult.ok" class="confirm-box">
           <div class="confirm-summary">
@@ -538,6 +541,9 @@ onMounted(async () => {
         </ul>
         <ul v-if="warningsOf(applyResult).length" class="msg-list warn">
           <li v-for="(w, i) in warningsOf(applyResult)" :key="i">{{ w }}</li>
+        </ul>
+        <ul v-if="historyNotesOf(applyResult).length" class="msg-list muted">
+          <li v-for="(n, i) in historyNotesOf(applyResult)" :key="i">진단 이력 · {{ n }}</li>
         </ul>
       </div>
       </template>

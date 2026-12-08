@@ -503,6 +503,31 @@ FORMULA_NOTES = [
     "포설방법·종단접속함의 빈칸은 '구간 없음'(0으로 비교), N/A는 '값 모름'(항목 감점 0)으로 서로 다릅니다.",
 ]
 
+# 진단 이력(Stage 24-1, app/services/diagnosis_history.py) — 안전공사 진단일에 POF 진단값 전체(설비상태 cable_condition)를
+# 묶어 진단일별로 쌓고 가장 최근 진단으로 점수를 낸다. 회선별용량(cable_mva, 설비 제원)·가동년월은 설비 정보라 묶지 않는다.
+DIAGNOSIS_GROUPS = [
+    {"key": "condition", "label": "설비상태 진단(안전공사)", "date": "recent_diag_date",
+     "fields": [
+         "max_load", "max_temp", "max_temp_diag", "diff_temp", "diff_temp_diag",
+         "pd_signal_3Mhz", "pd_signal_6Mhz", "pd_signal_10Mhz", "pd_diag_rslt", "pd_num",
+         "sys_cycle_theo_curr", "sys_cycle_curr", "sys_cycle_curr_diag", "svl_leak_curr", "svl_leak_curr_diag",
+         "basic_leak_curr", "3rd_har_leak_curr", "la_leak_curr_diag", "joint_ex_damage", "cable_move",
+     ],
+     "score_field": "pof", "score_label": "POF",
+     # 이력 그래프 탭 — 진단 결과는 감점이 붙는 값을 표시, 온도·온도차는 고장률 식에 연속으로 들어가 기준선 없이 추이만
+     "charts": {
+         "pd_diag_rslt": {"bad": ["요주의", "이상"]},
+         "sys_cycle_curr_diag": {"bad": ["요주의", "이상"]},
+         "svl_leak_curr_diag": {"bad": ["요주의", "이상"]},
+         "la_leak_curr_diag": {"bad": ["요주의", "이상"]},
+         "joint_ex_damage": {"bad": ["이상"]},
+         "cable_move": {"limits": [{"value": 1, "op": "gt", "label": "1 초과 −3"}, {"value": 3, "op": "gt", "label": "3 초과 −5"},
+                                   {"value": 5, "op": "gt", "label": "5 초과 −8"}]},
+         "max_temp": {},
+         "diff_temp": {},
+     }},
+]
+
 _DOMAIN_MODELS = (CableSpec, CableCondition, CableConsequenceAttribute, CableDesignAttribute, CableScoreDetail)
 
 

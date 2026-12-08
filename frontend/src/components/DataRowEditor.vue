@@ -7,7 +7,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { onBeforeRouteLeave } from "vue-router";
 import { fetchDataRows, importPastedData, type DataRows, type ImportResultBody, type TemplateColumn } from "../api/admin";
 import { useAuthStore } from "../stores/auth";
-import { actionCountsOf, applyLines, DTYPE_LABEL, naSummary, ruleText, warningsOf } from "../utils/dataAdmin";
+import { actionCountsOf, applyLines, DTYPE_LABEL, naSummary, ruleText, warningsOf, historyNotesOf } from "../utils/dataAdmin";
 import {
   buildEditText,
   displayOrder,
@@ -446,6 +446,9 @@ onBeforeUnmount(() => window.removeEventListener("beforeunload", onBeforeUnload)
       <ul v-if="warningsOf(checkResult).length" class="msg-list warn">
         <li v-for="(w, i) in warningsOf(checkResult)" :key="i">{{ w }}</li>
       </ul>
+      <ul v-if="historyNotesOf(checkResult).length" class="msg-list muted">
+        <li v-for="(n, i) in historyNotesOf(checkResult)" :key="i">진단 이력 · {{ n }}</li>
+      </ul>
       <div v-if="checkResult.ok" class="confirm-box">
         <div>
           추가 <b>{{ actionCounts.add }}{{ table ? "행" : "건" }}</b> · 갱신 <b>{{ actionCounts.update }}{{ table ? "행" : "건" }}</b>을 반영합니다.
@@ -468,6 +471,9 @@ onBeforeUnmount(() => window.removeEventListener("beforeunload", onBeforeUnload)
       </ul>
       <ul v-if="warningsOf(applyResult).length" class="msg-list warn">
         <li v-for="(w, i) in warningsOf(applyResult)" :key="i">{{ w }}</li>
+      </ul>
+      <ul v-if="historyNotesOf(applyResult).length" class="msg-list muted">
+        <li v-for="(n, i) in historyNotesOf(applyResult)" :key="i">진단 이력 · {{ n }}</li>
       </ul>
     </div>
   </div>

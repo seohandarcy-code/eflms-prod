@@ -5,7 +5,7 @@ import type { Axis, BreakdownItem, Ef3TypeDetail, EquipmentDetail, ScoreDetail }
 // 백엔드 /api/equipment-types의 breakdown 모양(일부만). 라벨은 메타데이터가 단일 원본이다.
 const item = (field: string, label: string, group: string | null = null): BreakdownItem => ({ field, label, group, summed: true });
 const EF1_BREAKDOWN: Record<Axis, BreakdownItem[]> = {
-  pof: [item("age_minus", "경과연수"), { ...item("dga_minus", "DGA(유중가스)"), summed: false }, item("load_minus", "부하율"), item("temp_minus", "운전온도")],
+  pof: [item("age_minus", "경과연수"), item("dga_minus", "DGA(유중가스)"), item("load_minus", "부하율"), item("temp_minus", "운전온도")],
   cof: [item("fire_minus", "화재취약성")],
   dof: [item("redundancy_minus", "예비화"), item("ato_minus", "계통자동전환"), item("online_og_minus", "온라인 유중가스"), item("offline_safety_minus", "안전공사 정밀점검")],
 };
@@ -25,7 +25,6 @@ function makeScoreDetail(overrides: Partial<ScoreDetail> = {}): ScoreDetail {
     dga_minus: 0,
     load_minus: 0,
     temp_minus: 0,
-    dielec_str_te_avg: 45,
     dielec_str_te_diag: "적합",
     dielec_str_te_minus: 0,
     acid_measure_desc: "적합",
@@ -110,7 +109,7 @@ describe("getReasonsByAxis", () => {
     expect(getReasonsByAxis(detail, EF1_BREAKDOWN).dof).toHaveLength(4);
   });
 
-  it("keeps DGA as a PoF reason even though it is not summed (decision c, 2026-10-17)", () => {
+  it("lists DGA as a PoF reason (summed into PoF since the 2026-12-07 transformer revision)", () => {
     const { pof } = getReasonsByAxis(makeScoreDetail({ dga_minus: -24 }), EF1_BREAKDOWN);
     expect(pof.map((r) => r.label)).toEqual(["DGA(유중가스)"]);
   });
