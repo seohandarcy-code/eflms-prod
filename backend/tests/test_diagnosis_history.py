@@ -316,15 +316,23 @@ def test_chart_limits_and_bad_values_match_calculation():
         dtypes = {c["name"]: c["dtype"] for c in module.INPUT_COLUMNS}
         choices = {c["name"]: c.get("choices") for c in module.INPUT_COLUMNS}
         for g in diagnosis_history.groups(module):
-            score = lambda **kw: module.calculate({**base, **kw})[g["score_field"]]  # noqa: E731
+            # chart_score: 기준선 하나로 최종 감점이 정해지지 않는 묶음(EF1 DGA — TCG 보정)은 그 묶음이 준 점수로 확인
+            if "chart_score" in g:
+                score = lambda **kw: g["chart_score"]({**base, **kw})  # noqa: E731
+            else:
+                score = lambda **kw: module.calculate({**base, **kw})[g["score_field"]]  # noqa: E731
             for field, spec in g["charts"].items():
                 assert field in g["fields"], (g["key"], field)
                 given = spec.get("given", {})
                 step = 1 if dtypes[field] == "int" else 0.01
-                for limit in spec.get("limits", []):
-                    v = limit["value"]
-                    ok, bad = {"gt": (v, v + step), "ge": (v - step, v), "le": (v + step, v), "lt": (v, v - step)}[limit["op"]]
-                    assert score(**given, **{field: bad}) < score(**given, **{field: ok}), (g["key"], field, limit)
+                # limits_by(설비 입력값별 기준)는 값마다 그 값을 넣고 확인한다
+                cases = ([({by["field"]: value}, limits) for value, limits in by["options"].items()]
+                         if (by := spec.get("limits_by")) else [({}, spec.get("limits", []))])
+                for when, limits in cases:
+                    for limit in limits:
+                        v = limit["value"]
+                        ok, bad = {"gt": (v, v + step), "ge": (v - step, v), "le": (v + step, v), "lt": (v, v - step)}[limit["op"]]
+                        assert score(**when, **given, **{field: bad}) < score(**when, **given, **{field: ok}), (g["key"], field, when, limit)
                 if spec.get("bad"):
                     good = next(c for c in choices[field] if c not in spec["bad"])
                     for value in spec["bad"]:

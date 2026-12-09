@@ -1,5 +1,5 @@
 import { apiClient } from "./client";
-import type { EquipmentDetail, EquipmentSummary, EquipmentTypeInfo, FormulaDocs, SummaryKPI } from "../types/equipment";
+import type { EquipmentDetail, EquipmentSummary, EquipmentTypeInfo, FormulaDocs, ProjectionSummary, SummaryKPI } from "../types/equipment";
 
 export async function fetchEquipmentList(params: { factoryCode?: string; efCode?: string } = {}): Promise<EquipmentSummary[]> {
   const { data } = await apiClient.get<EquipmentSummary[]>("/api/equipment", {
@@ -26,5 +26,11 @@ export async function fetchFormulaDocs(efCode: string): Promise<FormulaDocs> {
 
 export async function fetchEquipmentDetail(equipmentId: number): Promise<EquipmentDetail> {
   const { data } = await apiClient.get<EquipmentDetail>(`/api/equipment/${equipmentId}`);
+  return data;
+}
+
+/** 전체 설비 5개년 POF 예측 요약(Stage 26-2) — 대시보드 "5개년 POF(설비상태) 예측 분포" 펼침. */
+export async function fetchProjectionSummary(): Promise<ProjectionSummary> {
+  const { data } = await apiClient.get<ProjectionSummary>("/api/equipment/projection-summary");
   return data;
 }

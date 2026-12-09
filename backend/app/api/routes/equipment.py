@@ -3,7 +3,15 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import require_viewer
 from app.db.session import get_session
-from app.schemas.equipment import EquipmentDetail, EquipmentSummary, EquipmentTypeOut, FormulaDocsOut, ScoreHistoryPoint, SummaryKPI
+from app.schemas.equipment import (
+    EquipmentDetail,
+    EquipmentSummary,
+    EquipmentTypeOut,
+    FormulaDocsOut,
+    ProjectionSummary,
+    ScoreHistoryPoint,
+    SummaryKPI,
+)
 from app.services import equipment_service
 
 # AUTH_MODE=sso면 로그인한 사람만(역할 무관) 조회할 수 있다 — none/local은 지금처럼 공개(Stage 16-1).
@@ -33,6 +41,13 @@ async def list_equipment(
 ) -> list[EquipmentSummary]:
     """ef_code를 주면 그 설비유형만, 없으면 모든 유형."""
     return await equipment_service.list_equipment(session, factory_code=factory_code, ef_code=ef_code)
+
+
+@router.get("/equipment/projection-summary", response_model=ProjectionSummary)
+async def get_projection_summary(session: AsyncSession = Depends(get_session)) -> ProjectionSummary:
+    """전체 설비의 5개년 POF 예측 요약(Stage 26-2) — 설비별 연도 판정·POF. DB에 쓰지 않는다.
+    `/equipment/{equipment_id}`보다 먼저 선언해야 경로가 설비 번호로 해석되지 않는다."""
+    return await equipment_service.projection_summary(session)
 
 
 @router.get("/equipment/{equipment_id}", response_model=EquipmentDetail)

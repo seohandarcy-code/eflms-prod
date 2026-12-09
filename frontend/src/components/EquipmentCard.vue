@@ -1,12 +1,14 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import type { EquipmentSummary } from "../types/equipment";
+import type { SortField } from "../utils/equipmentSort";
 import { formatMonth } from "../utils/formatDate";
 import { formatScore } from "../utils/formatValue";
 import { statusBg, statusColor, statusLabel } from "../utils/statusStyle";
 
 // typeName: 설비유형 이름(예: 변압기, GIS). 주면 카드에 유형 배지를 붙인다(Stage 8-5).
-const props = defineProps<{ summary: EquipmentSummary; active?: boolean; typeName?: string }>();
+// sortField: 목록 정렬 기준(2026-12-08) — 그 값(POF·COF·DOF·종합점수) 이름을 굵게 표시한다.
+const props = defineProps<{ summary: EquipmentSummary; active?: boolean; typeName?: string; sortField?: SortField }>();
 const emit = defineEmits<{ select: [equipmentId: number] }>();
 
 function clampWidth(value: number): number {
@@ -35,23 +37,23 @@ const color = computed(() => statusColor(props.summary.status));
     </div>
 
     <div class="mini-bars">
-      <div class="bar-row">
+      <div class="bar-row" :class="{ sorted: sortField === 'pof' }">
         <span>POF</span>
         <div class="bar-track"><div class="bar-fill" :style="{ width: clampWidth(summary.pof) + '%', background: color }" /></div>
         <span class="bar-value mono">{{ formatScore(summary.pof) }}</span>
       </div>
-      <div class="bar-row">
+      <div class="bar-row" :class="{ sorted: sortField === 'cof' }">
         <span>COF</span>
         <div class="bar-track"><div class="bar-fill" :style="{ width: clampWidth(summary.cof) + '%', background: color }" /></div>
         <span class="bar-value mono">{{ formatScore(summary.cof) }}</span>
       </div>
-      <div class="bar-row">
+      <div class="bar-row" :class="{ sorted: sortField === 'dof' }">
         <span>DOF</span>
         <div class="bar-track"><div class="bar-fill" :style="{ width: clampWidth(summary.dof) + '%', background: color }" /></div>
         <span class="bar-value mono">{{ formatScore(summary.dof) }}</span>
       </div>
       <div class="foot">
-        <span class="score">종합점수 {{ summary.total_score.toFixed(1) }}</span>
+        <span class="score" :class="{ sorted: sortField === 'total_score' }">종합점수 {{ summary.total_score.toFixed(1) }}</span>
         <span class="date">{{ summary.last_diag_date }}</span>
       </div>
     </div>
@@ -59,6 +61,12 @@ const color = computed(() => statusColor(props.summary.status));
 </template>
 
 <style scoped>
+/* 정렬 기준 값 강조(2026-12-08) */
+.bar-row.sorted > span,
+.score.sorted {
+  color: #1a2230;
+  font-weight: 700;
+}
 .equipment-card {
   background: #fff;
   border: 1px solid #e2e5ea;

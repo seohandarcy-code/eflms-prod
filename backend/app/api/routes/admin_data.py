@@ -1,6 +1,7 @@
 """관리자 데이터 입력·내보내기 API (Stage 16-2/16-3, 16-6 붙여넣기) — admin 세션만.
 
-- `GET  /api/admin/data/targets`  — 설비유형·참고표 목록과 현재 건수
+- `GET  /api/admin/data/targets`  — 설비유형·참고표·진단 이력 묶음 목록과 현재 건수
+  (`template`·`import`·`export`에 `history=<묶음 key>`를 주면 진단 이력 전용 파일, Stage 24-2)
 - `GET  /api/admin/data/template` — 붙여넣기 양식(헤더·컬럼 설명·허용값)
 - `POST /api/admin/data/import`   — 붙여넣은 탭 구분 텍스트(JSON). `check=true`면 검증만(+행별 추가/갱신), 아니면 반영
 - `GET  /api/admin/data/rows`     — 지금 데이터를 표(JSON)로 — 행 편집(Stage 18). 저장은 고친 행만 `/import`로
@@ -36,12 +37,13 @@ class DataImportRequest(BaseModel):
     check: bool = True  # 기본은 검증만 — 반영하려면 화면이 check=false로 한 번 더 보낸다
     text: str  # 엑셀에서 복사한 탭 구분 내용(첫 줄 헤더)
     source: str = "paste"  # paste(붙여넣기) / row_edit(행 편집) — 변경 이력 구분(Stage 21-4)
+    history: str = ""  # 진단 묶음 key — 있으면 진단 이력 전용 파일(Stage 24-2)
 
 
 @router.get("/template")
-async def get_template(ef_code: str, table: str = "") -> dict:
+async def get_template(ef_code: str, table: str = "", history: str = "") -> dict:
     try:
-        return data_admin_service.template(ef_code, table or None)
+        return data_admin_service.template(ef_code, table or None, history or None)
     except DataAdminError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 
@@ -69,6 +71,7 @@ async def import_data(body: DataImportRequest, session: AsyncSession = Depends(g
             replace=body.replace,
             check=body.check,
             row_edit=body.source == "row_edit",
+            history=body.history.strip() or None,
         )
     except DataAdminError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -94,16 +97,22 @@ async def export_full_sql(session: AsyncSession = Depends(get_session)) -> Respo
 
 
 @router.get("/export")
-async def export_data(ef_code: str, table: str = "", session: AsyncSession = Depends(get_session)) -> Response:
-    """table이 비면 설비 데이터, 있으면 그 참고표. 엑셀에서 한글이 깨지지 않게 UTF-8 BOM을 붙인다(임포트는 BOM을 뗀다)."""
+async def export_data(
+    ef_code: str, table: str = "", history: str = "", session: AsyncSession = Depends(get_session)
+) -> Response:
+    """table이 비면 설비 데이터, 있으면 그 참고표, history가 있으면 그 진단 묶음 이력(Stage 24-2).
+    엑셀에서 한글이 깨지지 않게 UTF-8 BOM을 붙인다(임포트는 BOM을 뗀다)."""
     try:
-        if table:
+        if history:
+            text, count = await data_admin_service.export_history(session, ef_code, history)
+        elif table:
             text, count = await data_admin_service.export_reference(session, ef_code, table)
         else:
             text, count = await data_admin_service.export_equipment(session, ef_code)
     except DataAdminError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
-    filename = f"{ef_code}_{table or 'equipment'}_{date.today():%Y%m%d}.dat"
+    part = f"history_{history}" if history else (table or "equipment")
+    filename = f"{ef_code}_{part}_{date.today():%Y%m%d}.dat"
     return Response(
         content=("﻿" + text).encode("utf-8"),
         media_type="text/tab-separated-values; charset=utf-8",

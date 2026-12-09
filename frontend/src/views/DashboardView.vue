@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from "vue";
+import { computed, nextTick, onMounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { useEquipmentStore } from "../stores/equipment";
 import RiskScatterChart from "../components/RiskScatterChart.vue";
@@ -9,6 +9,7 @@ import EquipmentDetailPanel from "../components/EquipmentDetailPanel.vue";
 import MultiSelectFilter from "../components/MultiSelectFilter.vue";
 import SelectedFacilityCard from "../components/SelectedFacilityCard.vue";
 import ScoreSimulatorDialog from "../components/ScoreSimulatorDialog.vue";
+import ProjectionDistribution from "../components/ProjectionDistribution.vue";
 import UserBadge from "../components/UserBadge.vue";
 import FilterSummaryBox from "../components/FilterSummaryBox.vue";
 import { getEvidence, getReasonsByAxis } from "../utils/scoreBreakdown";
@@ -17,6 +18,7 @@ import { formatMonth } from "../utils/formatDate";
 import { AXIS_NAME, formatScore } from "../utils/formatValue";
 import { refreshCaption, refreshTooltip, scoreDateText } from "../utils/scoreRefresh";
 import { statusColor, statusLabel } from "../utils/statusStyle";
+import { DEFAULT_SORT, dirLabel, SORT_FIELDS, sortEquipment, sortLabel, type SortDir, type SortField } from "../utils/equipmentSort";
 import type { EquipmentDetail, EquipmentSummary } from "../types/equipment";
 
 const store = useEquipmentStore();
@@ -113,16 +115,13 @@ const normalCount = computed(() => store.equipmentList.filter((item) => item.sta
 const reviewCount = computed(() => store.equipmentList.filter((item) => item.status === "review").length);
 const replaceCount = computed(() => store.equipmentList.filter((item) => item.status === "replace").length);
 
-type SortKey = "score_asc" | "score_desc" | "name_asc" | "name_desc";
-const SORT_LABELS: Record<SortKey, string> = {
-  score_asc: "종합점수 낮은순",
-  score_desc: "종합점수 높은순",
-  name_asc: "설비명 오름차순",
-  name_desc: "설비명 내림차순",
-};
-
+// 정렬(2026-12-08 안 B): 기준 선택 + 방향 버튼. 새로고침하면 기본값(종합점수 낮은순).
 const searchQuery = ref("");
-const sortKey = ref<SortKey>("score_asc");
+const sortField = ref<SortField>(DEFAULT_SORT.field);
+const sortDir = ref<SortDir>(DEFAULT_SORT.dir);
+function toggleSortDir() {
+  sortDir.value = sortDir.value === "asc" ? "desc" : "asc";
+}
 
 // 완전 일치가 아니어도(순서만 같으면 중간에 다른 글자가 끼어 있어도) 매치되는 느슨한 검색.
 // 예: "bk3"는 "BANK3"에 매치됨(b→B, k→K, 3→3 순서대로 등장).
@@ -139,22 +138,7 @@ const displayList = computed(() => {
   const query = searchQuery.value.trim().toLowerCase();
   const filtered = query ? store.equipmentList.filter((item) => fuzzyMatch(item.equipment_name, query)) : store.equipmentList;
 
-  const sorted = [...filtered];
-  switch (sortKey.value) {
-    case "score_asc":
-      sorted.sort((a, b) => a.total_score - b.total_score);
-      break;
-    case "score_desc":
-      sorted.sort((a, b) => b.total_score - a.total_score);
-      break;
-    case "name_asc":
-      sorted.sort((a, b) => a.equipment_name.localeCompare(b.equipment_name));
-      break;
-    case "name_desc":
-      sorted.sort((a, b) => b.equipment_name.localeCompare(a.equipment_name));
-      break;
-  }
-  return sorted;
+  return sortEquipment(filtered, sortField.value, sortDir.value);
 });
 
 const PAGE_SIZE = 24;
@@ -169,7 +153,7 @@ const pagedList = computed(() => {
 });
 
 // 검색/정렬/필터가 바뀌면 지금 보던 페이지 번호가 더 이상 유효하지 않을 수 있어 1페이지로 되돌린다.
-watch([searchQuery, sortKey, () => store.factoryFilters, () => store.equipmentTypeFilters], () => {
+watch([searchQuery, sortField, sortDir, () => store.factoryFilters, () => store.equipmentTypeFilters], () => {
   currentPage.value = 1;
 });
 
@@ -200,6 +184,17 @@ onMounted(async () => {
     selectedId.value = store.equipmentList[0].equipment_id;
   }
 });
+
+// 예측 분포 펼침이 메인 화면 사업장·설비유형 필터를 따르도록 넘기는 설비 번호(Stage 26-2)
+const visibleEquipmentIds = computed(() => store.equipmentList.map((item) => item.equipment_id));
+const detailAnchor = ref<HTMLElement | null>(null);
+
+// 예측 목록에서 설비를 누르면 선택하고, 멀리 아래에 있는 상세 화면으로 스크롤한다
+async function selectFromProjection(equipmentId: number) {
+  selectCard(equipmentId);
+  await nextTick();
+  detailAnchor.value?.scrollIntoView?.({ behavior: "smooth", block: "start" });
+}
 
 function selectCard(equipmentId: number) {
   selectedId.value = equipmentId;
@@ -438,27 +433,46 @@ function reasonCardStyle(item: EquipmentSummary, isActive: boolean) {
                 </div>
               </div>
             </div>
+            <!-- 5개년 POF 예측 분포(Stage 26-2, 시안 수정안 A) — 원본 데이터 전체 보기와 같은 펼침 -->
+            <ProjectionDistribution
+              :equipment-ids="visibleEquipmentIds"
+              :version="store.allEquipment"
+              @select="selectFromProjection"
+            />
           </div>
 
           <div class="list-header">
             <div class="list-title">설비 목록</div>
             <div class="list-hint">
               {{ searchQuery ? `전체 ${store.equipmentList.length}건 중 ${displayList.length}건 검색됨` : `전체 ${displayList.length}건` }}
-              · 정렬: {{ SORT_LABELS[sortKey] }} · 카드를 클릭하면(또는 위 3D 그래프의 점을 클릭하면) 아래 상세정보가 갱신됩니다
+              · 정렬: {{ sortLabel(sortField, sortDir) }} · 카드를 클릭하면(또는 위 3D 그래프의 점을 클릭하면) 아래 상세정보가 갱신됩니다
             </div>
           </div>
 
           <div class="list-controls">
             <input v-model="searchQuery" type="text" class="search-input" placeholder="설비명·설비코드 검색 (예: BANK3)" />
-            <select v-model="sortKey" class="sort-select">
-              <option v-for="(label, key) in SORT_LABELS" :key="key" :value="key">{{ label }}</option>
-            </select>
+            <div class="sort-group">
+              <span class="sort-caption">정렬</span>
+              <select v-model="sortField" class="sort-select" aria-label="정렬 기준">
+                <option v-for="f in SORT_FIELDS" :key="f.value" :value="f.value">{{ f.label }}</option>
+              </select>
+              <button
+                type="button"
+                class="sort-dir"
+                :aria-label="`정렬 방향: ${dirLabel(sortField, sortDir)} — 누르면 반대로`"
+                :title="`누르면 ${dirLabel(sortField, sortDir === 'asc' ? 'desc' : 'asc')}`"
+                @click="toggleSortDir"
+              >
+                <span aria-hidden="true">{{ sortDir === "asc" ? "↑" : "↓" }}</span> {{ dirLabel(sortField, sortDir) }}
+              </button>
+            </div>
             <div class="view-toggle">
               <button class="view-btn" :class="{ active: viewMode === 'card' }" title="카드형" @click="viewMode = 'card'">⊞</button>
               <button class="view-btn" :class="{ active: viewMode === 'list' }" title="리스트형" @click="viewMode = 'list'">☰</button>
             </div>
           </div>
 
+          <div ref="detailAnchor" class="detail-anchor"></div>
           <EquipmentDetailPanel v-if="selectedId !== null" :equipment-id="selectedId" />
           <ScoreSimulatorDialog
             :open="simulatorOpen"
@@ -476,10 +490,18 @@ function reasonCardStyle(item: EquipmentSummary, isActive: boolean) {
                 :summary="item"
                 :type-name="store.typeNames[item.ef_code]"
                 :active="selectedId === item.equipment_id"
+                :sort-field="sortField"
                 @select="selectCard"
               />
             </div>
-            <EquipmentListTable v-else :items="pagedList" :active-id="selectedId" :type-names="store.typeNames" @select="selectCard" />
+            <EquipmentListTable
+              v-else
+              :items="pagedList"
+              :active-id="selectedId"
+              :type-names="store.typeNames"
+              :sort-field="sortField"
+              @select="selectCard"
+            />
 
             <div v-if="totalPages > 1" class="pagination">
               <button class="page-btn" :disabled="currentPage === 1" @click="goToPage(currentPage - 1)">이전</button>
@@ -937,6 +959,7 @@ function reasonCardStyle(item: EquipmentSummary, isActive: boolean) {
 }
 .list-controls {
   display: flex;
+  flex-wrap: wrap;
   gap: 10px;
   margin-bottom: 16px;
 }
@@ -952,6 +975,28 @@ function reasonCardStyle(item: EquipmentSummary, isActive: boolean) {
 .search-input:focus {
   outline: none;
   border-color: #0f8a8a;
+}
+.sort-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.sort-caption {
+  font-size: 12px;
+  color: #8891a0;
+}
+.sort-dir {
+  border: 1px solid #e2e5ea;
+  border-radius: 6px;
+  padding: 8px 10px;
+  font: 500 13px "IBM Plex Sans", sans-serif;
+  color: #1a2230;
+  background: #fff;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.sort-dir:hover {
+  border-color: #c7ccd3;
 }
 .sort-select {
   border: 1px solid #e2e5ea;

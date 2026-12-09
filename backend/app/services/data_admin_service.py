@@ -22,6 +22,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import Equipment, EquipmentExtraAttribute
 from app.equipment_types.registry import UnknownEquipmentTypeError, all_modules, get_module
+from app.services import diagnosis_history, history_file_service
+from app.services.history_file_service import HistoryFileError
 from app.services.import_service import NOT_NULLABLE_COLUMNS, _parse_lines, import_file
 from app.services.reference_data import count_rows, load_reference, reference_specs
 from app.services.reference_service import ReferenceImportResult, _key_of, _parse_file, import_reference_file
@@ -49,12 +51,19 @@ async def list_targets(session: AsyncSession) -> list[dict[str, Any]]:
             {"name": name, "label": spec["label"], "rows": await count_rows(session, spec["model"])}
             for name, spec in reference_specs(module).items()
         ]
+        # 진단 이력 묶음(Stage 24-2) — 이력 전용 파일 넣기·내려받기 대상
+        history_counts = await history_file_service.group_counts(session, module)
+        history_groups = [
+            {"key": g["key"], "label": g["label"], "rows": history_counts.get(g["key"], 0)}
+            for g in diagnosis_history.groups(module)
+        ]
         targets.append(
             {
                 "ef_code": module.EF_CODE,
                 "ef_name": module.EF_NAME,
                 "equipment_count": counts.get(module.EF_CODE, 0),
                 "reference_tables": references,
+                "history_groups": history_groups,
             }
         )
     return targets
@@ -74,10 +83,24 @@ def _reference_spec_or_error(module, table: str) -> dict:
     return specs[table]
 
 
-def template(ef_code: str, table: str | None) -> dict[str, Any]:
-    """붙여넣기 양식 — 헤더(영문 컬럼명) 순서와 컬럼별 설명·형식·허용값. 엑셀 첫 행에 헤더를 붙여 쓰면 된다."""
+def _history_or_error(ef_code: str, group: str):
+    try:
+        return history_file_service.resolve(ef_code, group)
+    except HistoryFileError as exc:
+        raise DataAdminError(str(exc)) from None
+
+
+def template(ef_code: str, table: str | None, history: str | None = None) -> dict[str, Any]:
+    """붙여넣기 양식 — 헤더(영문 컬럼명) 순서와 컬럼별 설명·형식·허용값. 엑셀 첫 행에 헤더를 붙여 쓰면 된다.
+    history(진단 묶음 key)가 있으면 진단 이력 전용 파일 양식(Stage 24-2)."""
     module = _module_or_error(ef_code)
-    if table:
+    if history:
+        module, group = _history_or_error(ef_code, history)
+        required = history_file_service.required_names(module, group)
+        source = history_file_service.columns(module, group)
+        na_allowed = lambda name: name not in required  # noqa: E731
+        key = ["factory_code", module.NAME_FIELD, group["date"]]
+    elif table:
         spec = _reference_spec_or_error(module, table)
         source, na_allowed = spec["columns"], (lambda _name: False)
         key = list(spec["key"])
@@ -95,7 +118,8 @@ def template(ef_code: str, table: str | None) -> dict[str, Any]:
         item["na_allowed"] = na_allowed(col["name"])
         columns.append(item)
     names = [c["name"] for c in columns]
-    return {"ef_code": ef_code, "table": table or "", "key": key, "columns": columns, "header": TAB.join(names)}
+    return {"ef_code": ef_code, "table": table or "", "history": history or "", "key": key, "columns": columns,
+            "header": TAB.join(names)}
 
 
 async def _row_actions(session: AsyncSession, module, table: str | None, text: str, replace: bool) -> list[dict]:
@@ -166,12 +190,28 @@ async def import_text(
     replace: bool,
     check: bool,
     row_edit: bool = False,
+    history: str | None = None,
 ) -> dict[str, Any]:
-    """붙여넣은 탭 구분 텍스트를 검증(check=True) 또는 반영한다. table이 있으면 참고표, 없으면 설비 데이터.
+    """붙여넣은 탭 구분 텍스트를 검증(check=True) 또는 반영한다. table이 있으면 참고표, history가 있으면 진단 이력
+    전용 파일(Stage 24-2 — 추가·갱신만), 둘 다 없으면 설비 데이터.
 
     결과는 CLI의 JSON 로그와 같은 필드에 `kind`·`ok`를 더한 dict. 검증을 통과하면 `row_actions`(행별 추가/갱신).
     """
     module = _module_or_error(ef_code)
+    if history:
+        if table or replace or row_edit:
+            raise DataAdminError("진단 이력은 붙여넣기 추가·갱신만 됩니다(참고표·교체·행 편집 없음)")
+        _history_or_error(ef_code, history)
+        result = await history_file_service.import_history_text(
+            session, text, ef_code, history, dry_run=check, actor="admin", source_name="붙여넣기"
+        )
+        body = asdict(result)
+        body["kind"] = "history"
+        body["ok"] = result.ok
+        body["replace"] = False
+        if not (result.ok and check):
+            body["row_actions"] = []
+        return body
     if table:
         _reference_spec_or_error(module, table)
 
@@ -305,6 +345,14 @@ async def export_reference(session: AsyncSession, ef_code: str, table: str) -> t
     header, rows = await _reference_table(session, ef_code, table)
     labels = _labels(_reference_spec_or_error(_module_or_error(ef_code), table)["columns"])
     return _to_dat(header, rows, labels), len(rows)
+
+
+async def export_history(session: AsyncSession, ef_code: str, group: str) -> tuple[str, int]:
+    """진단 묶음 이력을 이력 전용 파일과 같은 dat로(1행 한글 항목명, 2행 영문 헤더, Stage 24-2). 반환: (dat 텍스트, 행 수)."""
+    module, g = _history_or_error(ef_code, group)
+    header, rows = await history_file_service.export_rows(session, ef_code, group)
+    labels = _labels(history_file_service.columns(module, g))
+    return _to_dat(header, [[_format_cell(v) for v in r] for r in rows], labels), len(rows)
 
 
 async def list_rows(session: AsyncSession, ef_code: str, table: str | None) -> dict[str, Any]:

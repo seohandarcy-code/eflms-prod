@@ -112,6 +112,8 @@ export interface DataTarget {
   ef_name: string;
   equipment_count: number;
   reference_tables: ReferenceTableTarget[];
+  /** 진단 이력 묶음(Stage 24-2) — 이력 전용 파일 넣기·내려받기 대상, rows = 저장된 이력 건수 */
+  history_groups: { key: string; label: string; rows: number }[];
 }
 
 export interface ImportRowError {
@@ -123,7 +125,7 @@ export interface ImportRowError {
 
 /** 백엔드 ImportResult / ReferenceImportResult를 그대로 — kind로 구분한다. */
 export interface ImportResultBody {
-  kind: "equipment" | "reference";
+  kind: "equipment" | "reference" | "history";
   ok: boolean;
   file_path: string;
   ef_code: string;
@@ -153,8 +155,16 @@ export interface ImportResultBody {
   recalculated?: number;
   warnings?: string[];
   history_notes?: string[]; // 진단 이력 안내(Stage 24-1) — 진단일별 여러 줄인 설비, 이력에만 더해지는 옛 진단
+  // 진단 이력 전용 파일(Stage 24-2)
+  group?: string;
+  group_label?: string;
+  inserted_entries?: number;
+  updated_entries?: number;
+  equipment_count?: number;
+  score_changed?: number;
   // 검증 통과 시 행별 구분 — 미리보기에서 확정 전에 보여준다
-  row_actions: { row_number: number; action: "추가" | "갱신" | "변경 없음"; key?: string[] }[]; // 변경 없음 = 값이 같아 반영 안 함(Stage 21-4)
+  // 변경 없음 = 값이 같아 반영 안 함(Stage 21-4). current = 진단 이력 파일에서 이 줄 진단이 그 설비의 최근 진단(점수에 씀)
+  row_actions: { row_number: number; action: "추가" | "갱신" | "변경 없음"; key?: string[]; current?: boolean }[];
 }
 
 export interface TemplateColumn {
@@ -174,15 +184,17 @@ export interface TemplateColumn {
 export interface DataTemplate {
   ef_code: string;
   table: string;
+  history?: string;
   key: string[];
   columns: TemplateColumn[];
   header: string;
 }
 
-export async function fetchDataTemplate(token: string, efCode: string, table: string): Promise<DataTemplate> {
+/** history(진단 묶음 key)가 있으면 진단 이력 전용 파일 양식(Stage 24-2). */
+export async function fetchDataTemplate(token: string, efCode: string, table: string, history = ""): Promise<DataTemplate> {
   const { data } = await apiClient.get<DataTemplate>("/api/admin/data/template", {
     headers: { Authorization: `Bearer ${token}` },
-    params: { ef_code: efCode, table: table || undefined },
+    params: { ef_code: efCode, table: table || undefined, history: history || undefined },
   });
   return data;
 }
@@ -216,7 +228,15 @@ export async function fetchDataRows(token: string, efCode: string, table: string
 /** 붙여넣은 탭 구분 텍스트를 검증(check=true) 또는 반영(check=false). 행 편집도 고친 행만 같은 형식으로 보낸다. */
 export async function importPastedData(
   token: string,
-  params: { text: string; efCode: string; table: string; replace: boolean; check: boolean; source?: "paste" | "row_edit" }
+  params: {
+    text: string;
+    efCode: string;
+    table: string;
+    replace: boolean;
+    check: boolean;
+    source?: "paste" | "row_edit";
+    history?: string; // 진단 묶음 key — 진단 이력 전용 파일(Stage 24-2, 추가·갱신만)
+  }
 ): Promise<ImportResultBody> {
   const { data } = await apiClient.post<ImportResultBody>(
     "/api/admin/data/import",
@@ -227,6 +247,7 @@ export async function importPastedData(
       check: params.check,
       text: params.text,
       source: params.source ?? "paste", // 변경 이력 구분(Stage 21-4)
+      history: params.history ?? "",
     },
     { headers: { Authorization: `Bearer ${token}` } }
   );
@@ -234,14 +255,14 @@ export async function importPastedData(
 }
 
 /** 내보내기 파일을 받아 브라우저 다운로드로 넘긴다. 반환: 행 수. */
-export async function downloadDataExport(token: string, efCode: string, table: string): Promise<number> {
+export async function downloadDataExport(token: string, efCode: string, table: string, history = ""): Promise<number> {
   const response = await apiClient.get<Blob>("/api/admin/data/export", {
     headers: { Authorization: `Bearer ${token}` },
-    params: { ef_code: efCode, table: table || undefined },
+    params: { ef_code: efCode, table: table || undefined, history: history || undefined },
     responseType: "blob",
   });
   const disposition = String(response.headers["content-disposition"] ?? "");
-  const filename = /filename="([^"]+)"/.exec(disposition)?.[1] ?? `${efCode}_${table || "equipment"}.dat`;
+  const filename = /filename="([^"]+)"/.exec(disposition)?.[1] ?? `${efCode}_${history ? `history_${history}` : table || "equipment"}.dat`;
   const url = URL.createObjectURL(response.data);
   const link = document.createElement("a");
   link.href = url;

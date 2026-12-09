@@ -31,6 +31,7 @@ KIND_LABEL = {
     "row_edit": "행 편집",
     "reference_import": "참고표 넣기",
     "reference_reset": "참고표 리셋",
+    "history_import": "진단 이력 넣기",  # Stage 24-2 — 설비 데이터와 같은 되돌리기(이력 포함)
     "undo": "되돌리기",
 }
 

@@ -83,6 +83,29 @@ class ProjectionPoint(BaseModel):
     pof_changes: list[ProjectionChange] = []
 
 
+class ProjectionSummaryItem(BaseModel):
+    """설비 한 대의 5개년 예측 요약(Stage 26-2) — statuses·pof는 0년차(저장된 점수)부터 PROJECTION_YEARS년차까지."""
+
+    equipment_id: int
+    factory_code: str
+    ef_code: str
+    ef_name: str
+    equipment_name: str
+    statuses: list[str]
+    pof: list[float]
+    first_change: int | None = None  # 처음 판정이 바뀌는 해(몇 년 뒤), 없으면 None
+    change_labels: list[str] = []  # 그 해 값이 바뀐 POF 감점 항목
+    trend: Literal["worse", "better", "mixed", "same"] = "same"  # 해마다 판정이 나빠짐/좋아짐/둘 다/그대로
+
+
+class ProjectionSummary(BaseModel):
+    """전체 설비 5개년 예측 요약 — 대시보드 '5개년 POF(설비상태) 예측 분포'(Stage 26-2)."""
+
+    base_date: date | None  # 가장 늦은 점수 기준일(연도 표기 기준)
+    years: int
+    items: list[ProjectionSummaryItem]
+
+
 # 설비유형별 상세는 ef_code로 구분되는 union — 새 유형은 여기에 스키마 하나를 추가한다.
 TypeDetail = Annotated[Union[Ef1Detail, Ef2Detail, Ef3Detail, Ef4Detail, Ef5Detail, Ef6Detail, Ef7Detail], Field(discriminator="ef_code")]
 

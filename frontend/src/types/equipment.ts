@@ -265,6 +265,9 @@ export interface Ef3ScoreDetail {
   diff_temp_minus: number;
   failure_rate: number | null;
   failure_rate_minus: number;
+  load_break_num_minus: number; // Stage 27(2026-12-08)
+  pd_alarm_num_minus: number;
+  pd_event_num_minus: number;
   pd_minus: number;
   sys_cycle_curr_minus: number;
   svl_leak_curr_minus: number;
@@ -312,6 +315,9 @@ export interface Ef3TypeDetail {
     max_temp_diag: string | null;
     diff_temp: number | null;
     diff_temp_diag: string | null;
+    load_break_num: number | null; // Stage 27 — GIS부하차단동작횟수·부분방전 알람·이벤트 횟수
+    pd_alarm_num: number | null;
+    pd_event_num: number | null;
     pd_signal_3Mhz: number | null;
     pd_signal_6Mhz: number | null;
     pd_signal_10Mhz: number | null;
@@ -838,4 +844,24 @@ export interface FormulaDocs {
   total_tex: string;
   axes: { axis: Axis; label: string; items: FormulaItem[] }[];
   common_rules: string[];
+}
+
+/** 전체 설비 5개년 POF 예측 요약(Stage 26-2) — statuses·pof는 0년차(저장된 점수)부터 years년차까지. */
+export interface ProjectionSummaryItem {
+  equipment_id: number;
+  factory_code: string;
+  ef_code: string;
+  ef_name: string;
+  equipment_name: string;
+  statuses: EquipmentStatus[];
+  pof: number[];
+  first_change: number | null;
+  change_labels: string[];
+  trend: "worse" | "better" | "mixed" | "same";
+}
+
+export interface ProjectionSummary {
+  base_date: string | null;
+  years: number;
+  items: ProjectionSummaryItem[];
 }

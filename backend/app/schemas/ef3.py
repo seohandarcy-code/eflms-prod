@@ -29,6 +29,9 @@ class CableConditionOut(BaseModel):
     max_temp_diag: str | None
     diff_temp: float | None
     diff_temp_diag: str | None
+    load_break_num: int | None = None  # Stage 27
+    pd_alarm_num: int | None = None
+    pd_event_num: int | None = None
     pd_signal_3Mhz: int | None
     pd_signal_6Mhz: int | None
     pd_signal_10Mhz: int | None
@@ -78,6 +81,9 @@ class CableScoreDetailOut(BaseModel):
     diff_temp_minus: float
     failure_rate: float | None
     failure_rate_minus: float
+    load_break_num_minus: float = 0.0  # Stage 27
+    pd_alarm_num_minus: float = 0.0
+    pd_event_num_minus: float = 0.0
     pd_minus: float
     sys_cycle_curr_minus: float
     svl_leak_curr_minus: float

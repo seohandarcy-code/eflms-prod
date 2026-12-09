@@ -29,6 +29,13 @@ defineProps<{ typeDetail: Ef3TypeDetail }>();
       <div class="raw-field"><span>열화상 감점</span><b class="neg">{{ na(typeDetail.score_detail.diff_temp_minus, { digits: 1 }) }}</b></div>
       <div class="raw-field"><span>온도기반손상률(계산)</span><b>{{ na(typeDetail.score_detail.failure_rate, { digits: 5 }) }}</b></div>
       <div class="raw-field"><span>온도기반손상률 감점</span><b class="neg">{{ na(typeDetail.score_detail.failure_rate_minus, { digits: 1 }) }}</b></div>
+      <!-- Stage 27(2026-12-08) — 횟수 3개, 설비상태 진단과 같은 진단일 -->
+      <DiagnosisField field="load_break_num" label="GIS부하차단동작횟수">{{ na(typeDetail.condition.load_break_num, { unit: "회" }) }}</DiagnosisField>
+      <div class="raw-field"><span>GIS부하차단동작횟수 감점</span><b class="neg">{{ na(typeDetail.score_detail.load_break_num_minus, { digits: 1 }) }}</b></div>
+      <DiagnosisField field="pd_alarm_num" label="부분방전알람횟수">{{ na(typeDetail.condition.pd_alarm_num, { unit: "회" }) }}</DiagnosisField>
+      <div class="raw-field"><span>부분방전알람횟수 감점</span><b class="neg">{{ na(typeDetail.score_detail.pd_alarm_num_minus, { digits: 1 }) }}</b></div>
+      <DiagnosisField field="pd_event_num" label="부분방전이벤트횟수">{{ na(typeDetail.condition.pd_event_num, { unit: "회" }) }}</DiagnosisField>
+      <div class="raw-field"><span>부분방전이벤트횟수 감점</span><b class="neg">{{ na(typeDetail.score_detail.pd_event_num_minus, { digits: 1 }) }}</b></div>
       <DiagnosisField field="pd_diag_rslt" label="PD진단결과">{{ na(typeDetail.condition.pd_diag_rslt) }}</DiagnosisField>
       <div class="raw-field"><span>부분방전 감점</span><b class="neg">{{ na(typeDetail.score_detail.pd_minus, { digits: 1 }) }}</b></div>
       <DiagnosisField field="sys_cycle_curr_diag" label="시스순환전류진단결과">{{ na(typeDetail.condition.sys_cycle_curr_diag) }}</DiagnosisField>

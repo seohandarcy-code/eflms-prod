@@ -1,5 +1,5 @@
 """
-[시스템 계산 수정본 — 2026-11-19, 변압기 로직 개정 2026-12-07] 원본: ref_data/schema_eflms.py (수정 금지 원본은 그대로 둔다)
+[시스템 계산 수정본 — 2026-11-19, 변압기 로직 개정 2026-12-07, DGA 절연유·TCG 판정 2026-12-08] 원본: ref_data/schema_eflms.py (수정 금지 원본은 그대로 둔다)
 =====================================================================================
 이 파일은 원본 계산 양식에 EFLMS 시스템(backend/app/equipment_types/ef1_transformer.py)이 실제로 쓰는 계산 규칙을
 반영한 참고용 수정본이다. 같은 입력이면 시스템과 계산 결과가 똑같다(backend/tests/test_reference_revised.py).
@@ -14,11 +14,16 @@
 - 운전년수(operation_year)도 같은 방식으로 소수 첫째 자리.
 - EF1 변압기 로직 개정(2026-12-07, 사용자 수정본 schema_eflms_transformer_revised_1207.py를 이 파일로 옮김):
   · DGA 감점을 POF 합계에 더한다(원본은 합산 줄이 주석 처리돼 감점 사유에만 보였다).
-  · 입력 추가: 절연유 oil_type(광유/식물유, 계산에 안 씀), 진단일 3개(절연내력·산가도·수분시험).
+  · 입력 추가: 절연유 oil_type(광유/식물유 — 2026-12-08부터 DGA 판정에 씀), 진단일 3개(절연내력·산가도·수분시험).
   · 절연내력: 측정값 6개 → 평균값 dielec_str_te_avg를 직접 입력(계산 칸 평균 삭제). 20 이상 적합 그대로.
   · 입력 삭제: dga_o2·dga_n2·dga_fluc(계산에 안 쓰였음).
   · 보호요소수량 sec_num: 3개 이상 0 / 2개 −2 / 2개 미만 −4(이전 4개 이상 0 / 3개 −2 / 그 밖 −4).
   · 옮기며 바꾼 것: 산가도 진단일 이름 acid_mesure_time → acid_measure_time(acid_measure_val과 철자 통일).
+- EF1 DGA 판정(2026-12-08, 사용자 수정):
+  · 가스별 기준을 절연유별 표 DGA_LIMITS(광유·식물유)로. 광유는 이전 기준 그대로, 식물유는 CO₂ 기준·CO₂/CO 비 판정 없음.
+    절연유가 N/A·모르는 값이면 광유 기준.
+  · TCG(dga_tcg) 보정 — 절연유 상관없이: 가스 판정이 정상이면 TCG 100 이상 추적관리1·200 이상 추적관리2,
+    추적관리1·2면 TCG 200 이상 이상.
 - EF1 Furan(2026-11-19): 연평균 = 합계 ÷ Furan 진단 시점 사용년수(진단일 - 가동년월, 새 계산 칸 furan_diag_year).
   원본은 오늘까지의 운전년수로 나눠 해가 갈수록 판정이 좋아졌다. 진단일 ≤ 가동년월이면 평가 불가(감점 0).
   (목업 생성기의 Furan 진단일 2020-06-01 고정은 원본 그대로 — 시스템 목업은 가동년월과 오늘 사이)
@@ -136,6 +141,7 @@ INPUT_COLUMNS = [
         "dtype": "string",
         "generator": lambda: random.choice(["광유","식물유"]),
         # "generator": lambda: random.randint(0, 200),
+        # 시스템: DGA 판정 기준을 고르는 데 쓴다(2026-12-08 — 그 전엔 저장·표시만)
     },
     {
         "name": "operation_start_time",
@@ -555,44 +561,106 @@ INPUT_COLUMNS = [
 #      (계산은 리스트에 적힌 순서대로 진행됩니다)
 #
 # ▶ 엑셀 수식 → 파이썬 변환 예시 100선은 이 파일 맨 아래 "부록" 섹션 참고
+
 def dga_tcg_cal(row):
     return (
         # row["age_minus"]+row["dga_minus"]+row["load_minus"]+row["temp_minus"] 
         row["dga_h2"]+row["dga_c2h2"]+row["dga_c2h4"] 
         + row["dga_c2h6"] + row["dga_ch4"] + row["dga_c3h8"]
     )
-def dga_diag_cal(row):
-    a = row["dga_h2"]
-    b = row["dga_c2h2"]
-    c = row["dga_c2h4"]
-    d = row["dga_c2h6"]
-    e = row["dga_ch4"]
-    f = row["dga_c3h8"]
-    g = row["dga_co"]
-    h = row["dga_co2"]
-    i = row["dga_co2"] / row["dga_co"]
-    if a > 800: return '이상'
-    if a > 400: return '추적관리2' 
-    if a > 200: return '추적관리1'
-    if b > 1: return '이상'
-    if c > 500: return '이상'
-    if c > 200: return '추적관리2' 
-    if c > 100: return '추적관리1'
-    if d > 750: return '이상'
-    if d > 350: return '추적관리2' 
-    if d > 200: return '추적관리1'
-    if e > 750: return '이상'
-    if e > 250: return '추적관리2' 
-    if e > 150: return '추적관리1'
-    if f > 750: return '이상'
-    if f > 250: return '추적관리2' 
-    if f > 150: return '추적관리1'
-    if g > 1200: return '추적관리2'
-    if g > 800: return '추적관리1' 
-    if h > 7000: return '추적관리2'
-    if h > 5000: return '추적관리1' 
-    if i < 3: return '추적관리1'
+
+DGA_LIMITS = {
+    "광유": [
+        ("dga_h2",   800, "이상"), ("dga_h2",   400, "추적관리2"), ("dga_h2",   200, "추적관리1"),
+        ("dga_c2h2",   1, "이상"),
+        ("dga_c2h4", 500, "이상"), ("dga_c2h4", 200, "추적관리2"), ("dga_c2h4", 100, "추적관리1"),
+        ("dga_c2h6", 750, "이상"), ("dga_c2h6", 350, "추적관리2"), ("dga_c2h6", 200, "추적관리1"),
+        ("dga_ch4",  750, "이상"), ("dga_ch4",  250, "추적관리2"), ("dga_ch4",  150, "추적관리1"),
+        ("dga_c3h8", 750, "이상"), ("dga_c3h8", 250, "추적관리2"), ("dga_c3h8", 150, "추적관리1"),
+        ("dga_co",  1200, "추적관리2"), ("dga_co",  800, "추적관리1"),
+        ("dga_co2", 7000, "추적관리2"), ("dga_co2", 5000, "추적관리1"),
+    ],
+    "식물유": [
+        ("dga_h2",   800, "이상"), ("dga_h2",   400, "추적관리2"), ("dga_h2",   200, "추적관리1"),
+        ("dga_c2h2",   1, "이상"),
+        ("dga_c2h4", 250, "이상"), ("dga_c2h4", 100, "추적관리2"), ("dga_c2h4", 50, "추적관리1"),
+        ("dga_c2h6", 750, "이상"), ("dga_c2h6", 400, "추적관리1"),
+        ("dga_ch4",  375, "이상"), ("dga_ch4",  125, "추적관리2"), ("dga_ch4",  75, "추적관리1"),
+        ("dga_c3h8", 375, "이상"), ("dga_c3h8", 125, "추적관리2"), ("dga_c3h8", 75, "추적관리1"),
+        ("dga_co",  800, "추적관리1"),
+        # CO2 기준 없음 — 줄을 두지 않는다
+    ],
+}
+
+# CO2/CO 비 기준 — 이 값 "미만"이면 추적관리1. None이면 비율 판정을 하지 않는다.
+DGA_CO2_CO_RATIO = {
+    "광유": 3,
+    "식물유": None,   # CO2/CO 비 판정 없음
+}
+
+# TCG(가연성 가스 합계, dga_tcg_cal) 기준 — 절연유 상관없이 공통. 값이 기준 "이상"(≥)이면 적용.
+DGA_TCG_WATCH1 = 100   # 정상 → 추적관리1
+DGA_TCG_WATCH2 = 200   # 정상 → 추적관리2 / 추적관리1·2 → 이상
+
+
+def dga_gas_grade(row):
+    """가스별 기준 + CO2/CO 비로 낸 판정(TCG 보정 전) — 지금 dga_diag_cal 내용 그대로."""
+    oil = row["oil_type"] if row["oil_type"] in DGA_LIMITS else "광유"   # N/A·모르는 값은 광유 기준
+    for gas, limit, grade in DGA_LIMITS[oil]:
+        if row[gas] > limit:
+            return grade
+    ratio = DGA_CO2_CO_RATIO[oil]
+    if ratio is not None and row["dga_co2"] / row["dga_co"] < ratio:
+        return '추적관리1'
     return '정상'
+
+
+# 시스템: 빈(N/A) 가스는 기준을 넘지 않은 것으로 보고 있는 가스로 판정, CO2/CO 비는 둘 다 있고 CO > 0일 때만,
+#         TCG가 N/A(6종 중 하나라도 빔)면 TCG 보정 없이 가스 판정만 쓴다(ef1_transformer.dga_diag_cal — 값이 다 있으면 같다)
+def dga_diag_cal(row):
+    grade = dga_gas_grade(row)
+    tcg = row["dga_tcg"]
+    if grade == '정상':
+        if tcg >= DGA_TCG_WATCH2: return '추적관리2'
+        if tcg >= DGA_TCG_WATCH1: return '추적관리1'
+        return '정상'
+    if grade in ('추적관리1', '추적관리2'):
+        if tcg >= DGA_TCG_WATCH2: return '이상'
+        return grade
+    return grade   # '이상'은 그대로
+
+# def dga_diag_cal(row):
+#     a = row["dga_h2"]
+#     b = row["dga_c2h2"]
+#     c = row["dga_c2h4"]
+#     d = row["dga_c2h6"]
+#     e = row["dga_ch4"]
+#     f = row["dga_c3h8"]
+#     g = row["dga_co"]
+#     h = row["dga_co2"]
+#     i = row["dga_co2"] / row["dga_co"]
+#     if a > 800: return '이상'
+#     if a > 400: return '추적관리2' 
+#     if a > 200: return '추적관리1'
+#     if b > 1: return '이상'
+#     if c > 500: return '이상'
+#     if c > 200: return '추적관리2' 
+#     if c > 100: return '추적관리1'
+#     if d > 750: return '이상'
+#     if d > 350: return '추적관리2' 
+#     if d > 200: return '추적관리1'
+#     if e > 750: return '이상'
+#     if e > 250: return '추적관리2' 
+#     if e > 150: return '추적관리1'
+#     if f > 750: return '이상'
+#     if f > 250: return '추적관리2' 
+#     if f > 150: return '추적관리1'
+#     if g > 1200: return '추적관리2'
+#     if g > 800: return '추적관리1' 
+#     if h > 7000: return '추적관리2'
+#     if h > 5000: return '추적관리1' 
+#     if i < 3: return '추적관리1'
+#     return '정상'
 
 def dga_minus_cal(row):
     s = row["dga_diag"]

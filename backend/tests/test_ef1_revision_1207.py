@@ -28,7 +28,7 @@ def _row(**overrides):
 
 def test_dga_deduction_is_summed_into_pof():
     clean = ef1_transformer.calculate(_row())
-    bad = ef1_transformer.calculate(_row(dga_h2=450))  # 추적관리2 → −24
+    bad = ef1_transformer.calculate(_row(dga_co=1300))  # CO 추적관리2 → −24 (TCG 0이라 보정 없음, 2026-12-08)
     assert clean["dga_minus"] == 0 and bad["dga_minus"] == -24
     assert bad["pof_minus"] == clean["pof_minus"] - 24
     assert bad["pof"] == clean["pof"] - 24
@@ -122,7 +122,7 @@ async def test_sample_history_file_imports(session_factory):
 def test_dga_judges_with_available_gases():
     """빈 가스는 기준을 넘지 않은 것으로 보고 있는 가스로 판정 — 하나 비었다고 감점이 사라지지 않는다."""
     calc = lambda **kw: ef1_transformer.calculate(_row(**kw))  # noqa: E731
-    assert calc(dga_h2=450, dga_co=None)["dga_minus"] == -24
+    assert calc(dga_h2=450, dga_co=None)["dga_minus"] == -36  # 추적관리2 + TCG 450 → 이상(2026-12-08 TCG 보정)
     assert calc(dga_h2=None, dga_c2h2=2)["dga_minus"] == -36
     assert calc(dga_co2=None)["dga_minus"] == 0  # CO₂/CO 비는 둘 다 있을 때만
     assert calc(dga_co=0)["dga_minus"] == 0  # CO 0 — 이전엔 0으로 나눠 계산 실패

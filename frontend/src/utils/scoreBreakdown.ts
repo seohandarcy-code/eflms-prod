@@ -37,7 +37,9 @@ export function getReasonsByAxis(scoreDetail: object, breakdown: Record<Axis, Br
 // 감점 항목별로 "왜 감점됐는지" 실제 근거(원본 측정값/판정)를 한 줄로 보여준다(hover 툴팁용).
 const EF1_EVIDENCE: Record<string, (d: Ef1TypeDetail) => string> = {
   age_minus: (d) => `경과연수 ${na(d.score_detail.operation_year, { unit: "년차" })}`,
-  dga_minus: (d) => `TCG ${na(d.score_detail.dga_tcg, { unit: "ppm" })} · 판정 ${na(d.score_detail.dga_diag)}`,
+  // 절연유별 가스 기준 + TCG 보정(2026-12-08) — 절연유가 비면 광유 기준
+  dga_minus: (d) =>
+    `절연유 ${d.spec.oil_type ?? "N/A(광유 기준)"} · TCG ${na(d.score_detail.dga_tcg, { unit: "ppm" })} · 판정 ${na(d.score_detail.dga_diag)}`,
   load_minus: (d) => `부하율 ${na(d.load.load_percent, { unit: "%" })}`,
   temp_minus: (d) => `권선 최고온도 ${na(d.load.coil_max_temp, { unit: "℃" })}`,
   dielec_str_te_minus: (d) => `절연내력 평균 ${na(d.dielectric.dielec_str_te_avg, { unit: "kV" })} · 판정 ${na(d.score_detail.dielec_str_te_diag)}`,
@@ -118,6 +120,9 @@ const EF3_EVIDENCE: Record<string, (d: Ef3TypeDetail) => string> = {
   diff_temp_minus: (d) => `상간온도차 ${na(d.condition.diff_temp, { unit: "℃" })}`,
   failure_rate_minus: (d) =>
     `온도기반손상률 ${na(d.score_detail.failure_rate, { digits: 5 })} (최고온도 ${na(d.condition.max_temp, { unit: "℃" })} · 상간온도차 ${na(d.condition.diff_temp, { unit: "℃" })} · 사용 ${na(d.score_detail.operation_year, { unit: "년" })})`,
+  load_break_num_minus: (d) => `GIS부하차단동작 ${na(d.condition.load_break_num, { unit: "회" })} (5회 이상 -6 · 10회 이상 -12)`,
+  pd_alarm_num_minus: (d) => `부분방전 알람 ${na(d.condition.pd_alarm_num, { unit: "회" })} × -1`,
+  pd_event_num_minus: (d) => `부분방전 이벤트 ${na(d.condition.pd_event_num, { unit: "회" })} × -5`,
   pd_minus: (d) => `PD진단결과 ${na(d.condition.pd_diag_rslt)}`,
   sys_cycle_curr_minus: (d) => `시스순환전류 진단결과 ${na(d.condition.sys_cycle_curr_diag)} (실측 ${na(d.condition.sys_cycle_curr)})`,
   svl_leak_curr_minus: (d) => `SVL누설전류 진단결과 ${na(d.condition.svl_leak_curr_diag)} (${na(d.condition.svl_leak_curr)})`,

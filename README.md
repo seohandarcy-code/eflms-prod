@@ -53,7 +53,13 @@ copy .env.example .env
 .venv\Scripts\python -m app.db.import_reference --ef-code EF7 --table temp_decay_coef --file "..\real_data\온도감소계수.dat" --replace
 .venv\Scripts\python -m app.db.import_data --file "..\real_data\배터리.dat" --ef-code EF7 --check
 .venv\Scripts\python -m app.db.import_data --file "..\real_data\배터리.dat" --ef-code EF7 --replace
+# 진단 이력만 따로(Stage 24-2) — 묶음마다 파일 하나, 등록된 설비만. 묶음: EF1 dga·furan·dielectric·acid·moisture / EF2 sf6 / EF3 condition
+.venv\Scripts\python -m app.db.import_history --ef-code EF1 --group dga --file "..\real_data\DGA이력.dat" --check
+.venv\Scripts\python -m app.db.import_history --ef-code EF1 --group dga --file "..\real_data\DGA이력.dat"
+.venv\Scripts\python -m app.db.export_history --ef-code EF1 --group dga --out "..\real_data\DGA이력_내려받기.dat"
 ```
+- 진단 이력 파일(Stage 24-2): 헤더는 `factory_code` · 설비명 · 묶음 진단일 · 묶음 값(설비 파일과 같은 컬럼 이름 — 설비 파일에서 열만 잘라도 됨). 같은 설비·진단일은 갱신, 새 진단일은 추가(지우기·교체 없음). 등록되지 않은 설비는 행 오류. 그 묶음 최근 진단이 바뀐 설비만 점수가 다시 계산되고, 옛 진단은 이력에만 들어간다. 관리자 화면 데이터 입력의 대상 "진단 이력 · 묶음"으로도 넣고 내려받는다. 자세한 규칙은 `docs/DATA_DICTIONARY.md` "진단 이력 전용 파일".
+- 케이블 파일(Stage 27, 2026-12-08): 새 칸 `load_break_num`(GIS부하차단동작횟수)·`pd_alarm_num`(부분방전알람횟수)·`pd_event_num`(부분방전이벤트횟수)이 있어야 받는다(값을 모르면 `N/A` = 감점 0). 운영 DB는 `alembic upgrade head` 뒤 `python -m app.db.recalculate --ef-code EF3`.
 - 배터리 참고표(Stage 15): 헤더는 방전이력 `disch_date factory_code volt_change disch_index`(전압변동은 % 숫자, 11.6% → `11.6`), 온도감소계수 `year gamma_y`. `--replace` 없이 넣으면 같은 행(방전이력은 사업장+일자, 온도감소계수는 year)은 갱신·새 행은 추가, `--check`는 검증만. 참고표를 넣거나 바꾸면 배터리 점수가 자동으로 다시 계산된다. 비우려면 `python -m app.db.reset_reference --ef-code EF7 --table discharge_history|temp_decay_coef|all`(빈 표는 0으로 계산 — 경고 표시). 설비 리셋은 참고표를 지우지 않는다.
 - `--check`가 실패하면 줄 번호·컬럼·사유가 나온다 — 파일을 고친 뒤 다시 점검. 실패한 파일은 한 건도 반영되지 않는다.
 - GIS 파일의 `cb_op_char_over`는 쓰지 않는 컬럼이라 "사용 안 하는 컬럼(무시)"으로 표시되고 저장되지 않는다(정상).

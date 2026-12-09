@@ -124,6 +124,15 @@ describe("getReasonsByAxis", () => {
 });
 
 describe("getEvidence", () => {
+  it("describes EF1 DGA with the oil type that picked the gas limits (2026-12-08)", () => {
+    const detail = {
+      type_detail: { ef_code: "EF1", spec: { oil_type: "식물유" }, score_detail: { dga_tcg: 240, dga_diag: "이상" } },
+    } as unknown as EquipmentDetail;
+    expect(getEvidence("dga_minus", detail)).toBe("절연유 식물유 · TCG 240ppm · 판정 이상");
+    (detail.type_detail as unknown as { spec: { oil_type: string | null } }).spec.oil_type = null;
+    expect(getEvidence("dga_minus", detail)).toBe("절연유 N/A(광유 기준) · TCG 240ppm · 판정 이상");
+  });
+
   it("describes EF2 SF6 deductions from the GIS detail", () => {
     const detail = {
       type_detail: {
@@ -140,7 +149,10 @@ describe("getEvidence", () => {
       type_detail: {
         ef_code: "EF3",
         spec: { cable_mva: 414, end_joint: "단독EBA", end_joint2: "WEBG", tl_apply: "공동", tl_num: 2 },
-        condition: { max_load: 380, max_temp: 25.3, diff_temp: 2.1, pd_diag_rslt: "요주의", la_leak_curr_diag: null },
+        condition: {
+          max_load: 380, max_temp: 25.3, diff_temp: 2.1, pd_diag_rslt: "요주의", la_leak_curr_diag: null,
+          load_break_num: 6, pd_alarm_num: 2, pd_event_num: null,
+        },
         consequence: { rep_cost: "A" },
         design: { reliability: "N+1" },
         score_detail: { load_percent: 91.78743961352657, failure_rate: 0.0035262, operation_year: 15.2 },
@@ -155,6 +167,10 @@ describe("getEvidence", () => {
     expect(getEvidence("rep_cost_minus", detail)).toBe("사고복구비용 등급 A");
     expect(getEvidence("tl_minus", detail)).toBe("타T/L 공동포설 2회선 (공동)");
     expect(getEvidence("pd_minus", detail)).toBe("PD진단결과 요주의");
+    // Stage 27(2026-12-08) — 횟수 3개
+    expect(getEvidence("load_break_num_minus", detail)).toBe("GIS부하차단동작 6회 (5회 이상 -6 · 10회 이상 -12)");
+    expect(getEvidence("pd_alarm_num_minus", detail)).toBe("부분방전 알람 2회 × -1");
+    expect(getEvidence("pd_event_num_minus", detail)).toBe("부분방전 이벤트 N/A × -5");
     expect(getEvidence("la_leak_curr_minus", detail)).toBe("피뢰기누설전류 진단결과 N/A");
     expect(getEvidence("reliability_minus", detail)).toBe("공급신뢰도 N+1");
     expect(getEvidence("failure_rate_minus", detail)).toBe("온도기반손상률 0.00353 (최고온도 25.3℃ · 상간온도차 2.1℃ · 사용 15.2년)");

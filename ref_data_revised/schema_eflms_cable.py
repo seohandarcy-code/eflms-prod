@@ -1,5 +1,5 @@
 """
-[시스템 계산 수정본 — 2026-11-19] 원본: ref_data/schema_eflms_cable.py (수정 금지 원본은 그대로 둔다)
+[시스템 계산 수정본 — 2026-11-19, 케이블 로직 개정 2026-12-08] 원본: ref_data/schema_eflms_cable.py (수정 금지 원본은 그대로 둔다)
 =====================================================================================
 이 파일은 원본 계산 양식에 EFLMS 시스템(backend/app/equipment_types/ef3_cable.py)이 실제로 쓰는 계산 규칙을
 반영한 참고용 수정본이다. 같은 입력이면 시스템과 계산 결과가 똑같다(backend/tests/test_reference_revised.py).
@@ -21,6 +21,13 @@ EF3 횡전개 수정(2026-11-20, 사용자 제공 — 이 파일이 EF3 계산�
 - 최대부하(max_load)를 소수로 받도록 dtype을 float로 변경. 포설방법·종단접속함 1·2는 빈칸 가능 — 이 파일의
   계산식이 빈칸을 0으로 보고 min을 취하므로 둘 다 빈칸이면 0, 한쪽만 빈칸이면 다른 쪽 감점(2026-11-23).
 - 입력 3rd_har_leak_curr는 숫자로 시작해 시스템 DB 컬럼은 third_har_leak_curr(입력 파일 이름은 그대로).
+
+EF3 케이블 로직 개정(2026-12-08, 사용자 수정본 schema_eflms_cable_1202_revised.py를 이 파일로 옮김)
+- 입력 추가(열화상진단결과 다음): GIS부하차단동작횟수 load_break_num, 부분방전알람횟수 pd_alarm_num,
+  부분방전이벤트횟수 pd_event_num(모두 정수).
+- 감점 추가(POF 합계에 포함): GIS부하차단 10회 이상 -12 / 5회 이상 -6 / 그 밖 0,
+  부분방전알람 횟수 × -1, 부분방전이벤트 횟수 × -5(상한 없음).
+- 시스템: 세 입력은 설비상태 진단 묶음(안전공사 최근진단일 recent_diag_date)의 진단 이력에 함께 쌓는다.
 
 코드가 아니라 시스템이 데이터를 다루는 방식이라 여기에는 반영하지 않은 것(참고)
 - 값 없음(N/A): 입력파일의 N/A는 null로 저장되고, null을 읽는 감점은 0, 그 밖의 파생값은 null이 된다.
@@ -166,6 +173,24 @@ INPUT_COLUMNS = [
         "label": "열화상진단결과",
         "dtype": "str",
         "generator": lambda: random.choice(["양호", "요주의", "이상"]),
+    },
+    {
+        "name": "load_break_num",
+        "label": "GIS부하차단동작횟수",
+        "dtype": "int",
+        "generator": lambda: random.randint(0, 3),
+    },
+    {
+        "name": "pd_alarm_num",
+        "label": "부분방전알람횟수",
+        "dtype": "int",
+        "generator": lambda: random.randint(0, 2),
+    },
+    {
+        "name": "pd_event_num",
+        "label": "부분방전이벤트횟수",
+        "dtype": "int",
+        "generator": lambda: random.randint(0, 1),
     },
     # {
     #     "name": "failure_rate",
@@ -467,6 +492,12 @@ def failure_rate_cal(row):
     s = (d /40) *((1 + 0.005 * (c**2))/b)
     return s
 
+def load_break_num_minus_cal(row):
+    s = row["load_break_num"]
+    if s >= 10: return -12
+    if s >= 5: return -6
+    return 0
+
 def pd_minus_cal(row):
     s = row["pd_diag_rslt"]
     if s == '이상': return -8
@@ -510,7 +541,9 @@ def cable_move_minus_cal(row):
 def pof_minus_cal(row):
     return (
         row["age_minus"]+row["load_minus"]+row["temp_minus"] 
-        + row["diff_temp_minus"] + row["failure_rate_minus"] + row["pd_minus"]
+        + row["diff_temp_minus"] + row["failure_rate_minus"] 
+        + row["load_break_num_minus"] + row["pd_alarm_num_minus"]
+        + row["pd_event_num_minus"] + row["pd_minus"]
         + row["sys_cycle_curr_minus"] + row["svl_leak_curr_minus"] 
         + row["la_leak_curr_minus"] + row["joint_ex_damage_minus"] 
         + row["cable_move_minus"]
@@ -661,7 +694,6 @@ CALCULATED_COLUMNS = [
         # 엑셀 수식 예시: =TODAY()-시작일
         "formula":lambda row: row["max_load"] / row["cable_mva"] * 100,
     },
-
     {
         "name": "load_minus",
         "label": "부하율감점",
@@ -697,7 +729,27 @@ CALCULATED_COLUMNS = [
         # 엑셀 수식 예시: =TODAY()-시작일
         "formula": lambda row: row["failure_rate"] * (-1000),  # 시스템: 소수 그대로(원본 round)
     },
-
+    {
+        "name": "load_break_num_minus",
+        "label": "GIS부하차단동작횟수감점",
+        "dtype": "float",
+        # 엑셀 수식 예시: =TODAY()-시작일
+        "formula": load_break_num_minus_cal,
+    },
+    {
+        "name": "pd_alarm_num_minus",
+        "label": "부분방전알람횟수감점",
+        "dtype": "float",
+        # 엑셀 수식 예시: =TODAY()-시작일
+        "formula": lambda row: row["pd_alarm_num"] * (-1.0),
+    },
+        {
+        "name": "pd_event_num_minus",
+        "label": "부분방전이벤트횟수감점",
+        "dtype": "float",
+        # 엑셀 수식 예시: =TODAY()-시작일
+        "formula": lambda row: row["pd_event_num"] * (-5.0),
+    },
     {
         "name": "pd_minus",
         "label": "부분방전발생횟수감점",

@@ -59,7 +59,8 @@ def _base_row(**overrides):
         "factory_code": "H1", "EF_code": "EF3", "tl_name": "tl1", "voltage": 154000,
         "cable_sq": 1600, "cable_per_phase": 2, "cable_mva": 100, "recent_diag_date": date(2026, 1, 1),
         "operation_start_time": date.today(), "max_load": 0, "max_temp": 20.0, "max_temp_diag": "양호",
-        "diff_temp": 0.0, "diff_temp_diag": "양호", "pd_signal_3Mhz": 10, "pd_signal_6Mhz": 40, "pd_signal_10Mhz": 50,
+        "diff_temp": 0.0, "diff_temp_diag": "양호",
+        "load_break_num": 0, "pd_alarm_num": 0, "pd_event_num": 0, "pd_signal_3Mhz": 10, "pd_signal_6Mhz": 40, "pd_signal_10Mhz": 50,
         "pd_diag_rslt": "양호", "pd_num": 0, "sys_cycle_theo_curr": 10.0, "sys_cycle_curr": 10.0,
         "sys_cycle_curr_diag": "양호", "svl_leak_curr": 0.0, "svl_leak_curr_diag": "정상",
         "basic_leak_curr": 0.5, "3rd_har_leak_curr": 0.01, "la_leak_curr_diag": "정상",
@@ -85,6 +86,11 @@ BRANCHES = [
     ({"sys_cycle_curr_diag": "요주의"}, "sys_cycle_curr_minus", -4), ({"sys_cycle_curr_diag": "이상"}, "sys_cycle_curr_minus", -8),
     ({"svl_leak_curr_diag": "요주의"}, "svl_leak_curr_minus", -4), ({"svl_leak_curr_diag": "이상"}, "svl_leak_curr_minus", -8),
     ({"la_leak_curr_diag": "요주의"}, "la_leak_curr_minus", -4), ({"la_leak_curr_diag": "이상"}, "la_leak_curr_minus", -8),
+    # Stage 27(2026-12-08) — GIS부하차단 10회 이상 −12 / 5회 이상 −6, 알람 × −1, 이벤트 × −5(상한 없음)
+    ({"load_break_num": 4}, "load_break_num_minus", 0), ({"load_break_num": 5}, "load_break_num_minus", -6),
+    ({"load_break_num": 9}, "load_break_num_minus", -6), ({"load_break_num": 10}, "load_break_num_minus", -12),
+    ({"pd_alarm_num": 0}, "pd_alarm_num_minus", 0), ({"pd_alarm_num": 7}, "pd_alarm_num_minus", -7),
+    ({"pd_event_num": 1}, "pd_event_num_minus", -5), ({"pd_event_num": 4}, "pd_event_num_minus", -20),
     ({"joint_ex_damage": "이상"}, "joint_ex_damage_minus", -1),
     ({"cable_move": 1.0}, "cable_move_minus", 0), ({"cable_move": 1.1}, "cable_move_minus", -3),
     ({"cable_move": 3.1}, "cable_move_minus", -5), ({"cable_move": 5.1}, "cable_move_minus", -8),
@@ -211,9 +217,10 @@ def test_columns_match_reference_names(ref):
 def test_breakdown_covers_every_summed_deduction():
     """메타데이터 항목 = 합계식에 들어가는 감점 전부(빠지거나 남는 것 없이)."""
     fields = {axis: {i["field"] for i in items} for axis, items in ef3_cable.BREAKDOWN.items()}
-    assert len(fields["pof"]) == 11 and len(fields["cof"]) == 8 and len(fields["dof"]) == 7
+    assert len(fields["pof"]) == 14 and len(fields["cof"]) == 8 and len(fields["dof"]) == 7  # POF 14 = Stage 27 횟수 3개 추가
     row = ef3_cable.calculate(_base_row(
         operation_start_time=date.today() - timedelta(days=3650), pd_diag_rslt="요주의", la_leak_curr_diag="이상",
+        load_break_num=6, pd_alarm_num=2, pd_event_num=1,
         tl_num=1, laying_type="철탑", reliability="N+1",
     ))
     for axis in ("pof", "cof", "dof"):

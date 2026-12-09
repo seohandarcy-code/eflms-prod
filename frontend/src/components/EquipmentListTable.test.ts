@@ -62,4 +62,10 @@ describe("EquipmentListTable", () => {
     await wrapper.findAll("tbody tr")[1].trigger("click");
     expect(wrapper.emitted("select")?.[0]).toEqual([2]);
   });
+
+  it("marks the column of the current sort field (2026-12-08)", () => {
+    const wrapper = mount(EquipmentListTable, { props: { items, activeId: null, sortField: "dof" } });
+    expect(wrapper.findAll("th.sorted").map((th) => th.text())).toEqual(["DOF"]);
+    expect(wrapper.findAll("td.sorted")).toHaveLength(items.length);
+  });
 });

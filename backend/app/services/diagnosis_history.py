@@ -10,6 +10,9 @@
 `charts`(선택)는 상세 화면 이력 그래프의 탭(순서대로)과 표시 기준 — 숫자 칸은 감점 기준선 `limits`(op gt 초과·ge 이상·
 le 이하·lt 미만, 위·아래 판정에 다른 값이 필요하면 `given`), 글자 칸은 감점이 붙는 값 `bad`, 설명 `note`. 기준선이 실제 계산과 같은지
 tests/test_diagnosis_history.py가 기준선 바로 위·아래 값을 계산기에 넣어 확인한다(감점 기준을 프론트에 하드코딩하지 않는다).
+설비 입력값에 따라 기준이 다르면 `limits_by`({"field": 입력 컬럼, "default": 값, "options": {값: limits}}) — 상세 화면은
+그 설비 값의 limits를 준다(EF1 DGA 절연유별, 2026-12-08). 기준선 하나로 최종 감점이 정해지지 않는 묶음은 `chart_score`
+(행 → 감점, 선택)로 테스트가 확인할 점수를 준다(EF1 DGA — TCG 보정 전 가스 판정).
 
 규칙(2026-12-07 사용자 결정)
 - 설비 파일에 같은 설비가 진단일만 다르게 여러 줄 있어도 받는다. 묶음마다 진단일별 이력 1건씩 쌓는다
@@ -234,6 +237,16 @@ def from_snapshot(module, data: dict[str, list[dict]] | None) -> Entries:
 
 
 # ------------------------------------------------------------------ 화면
+def _limits_for(spec: dict, row: dict) -> list[dict]:
+    """그래프 기준선 — limits_by가 있으면 그 설비 입력값(없거나 모르는 값이면 default)의 기준."""
+    by = spec.get("limits_by")
+    if not by:
+        return spec.get("limits", [])
+    options = by["options"]
+    value = row.get(by["field"])
+    return options.get(value if value in options else by["default"], [])
+
+
 async def detail(session: AsyncSession, module, equipment_id: int) -> list[dict]:
     """상세 화면의 진단 이력 표 — 묶음마다 최근 진단일부터, 그 진단으로 계산한 감점과 점수 반영 여부."""
     if not groups(module):
@@ -269,7 +282,7 @@ async def detail(session: AsyncSession, module, equipment_id: int) -> list[dict]
                 {
                     "field": f, "label": labels.get(f, f),
                     "kind": "number" if dtypes.get(f) in ("int", "float") else "category",
-                    "limits": spec.get("limits", []), "bad": spec.get("bad", []), "note": spec.get("note"),
+                    "limits": _limits_for(spec, row), "bad": spec.get("bad", []), "note": spec.get("note"),
                 }
                 for f, spec in (g.get("charts") or {}).items()
             ],

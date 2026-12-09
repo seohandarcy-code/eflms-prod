@@ -18,6 +18,12 @@ export function ruleText(col: TemplateColumn): string {
 
 /** 반영 완료 요약 줄. */
 export function applyLines(result: ImportResultBody): string[] {
+  if (result.kind === "history") {
+    return [
+      `${result.group_label ?? "진단 이력"} 추가 ${result.inserted_entries ?? 0}건 · 갱신 ${result.updated_entries ?? 0}건 반영 완료 (설비 ${result.equipment_count ?? 0}대)`,
+      `최근 진단이 바뀐 설비 ${result.score_changed ?? 0}대의 점수를 다시 계산했습니다.`,
+    ];
+  }
   if (result.kind === "equipment") {
     const lines = [`${result.imported_rows ?? 0}건 반영 완료`];
     if (result.replace) lines.push(`기존 설비 ${result.replaced_rows ?? 0}건을 지우고 교체했습니다.`);

@@ -10,8 +10,9 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.clock import today_kst
 from app.core.config import get_settings
-from app.db.models import Equipment, ScoreHistory, ScoreRefreshRun, ScoreSnapshot
+from app.db.models import DataChange, Equipment, ScoreHistory, ScoreRefreshRun, ScoreSnapshot
 from app.services import diagnosis_history
 from app.services.job_lock import factory_for
 from app.equipment_types.base import EquipmentTypeModule
@@ -27,6 +28,8 @@ from app.schemas.equipment import (
     EquipmentTypeOut,
     FormulaDocsOut,
     ProjectionChange,
+    ProjectionSummary,
+    ProjectionSummaryItem,
     ScoreHistoryPoint,
     ProjectionPoint,
     ScoreSnapshotOut,
@@ -102,14 +105,18 @@ async def list_equipment(
 _CALC_NAME = {"oltc_96t_minus": "oltc_96T_minus", "first_voltage_minus": "1st_voltage_minus"}
 
 
-async def _projection(session: AsyncSession, module: EquipmentTypeModule, equipment_id: int) -> list[ProjectionPoint]:
+async def _projection(
+    session: AsyncSession, module: EquipmentTypeModule, equipment_id: int, options: dict | None = None
+) -> list[ProjectionPoint]:
     """저장된 입력으로 기준일만 N년씩 늦춰 같은 공식으로 재계산한다 — 0년차는 저장된 점수와 같다.
-    해마다 판정과, 직전 해보다 값이 바뀐 POF 감점 항목(pof_changes)을 함께 준다(Stage 21-2)."""
+    해마다 판정과, 직전 해보다 값이 바뀐 POF 감점 항목(pof_changes)을 함께 준다(Stage 21-2).
+    options: 참고표 계산 인자 — 여러 설비를 한 번에 계산할 때(projection_summary) 유형마다 한 번만 읽어 넘긴다."""
     loaded = await module.load_inputs(session, equipment_id)
     if loaded is None:
         return []
     input_row, base_date = loaded
-    options = await calc_options(session, module)  # 참고표가 있는 유형(EF7~)만 — Stage 15-0
+    if options is None:
+        options = await calc_options(session, module)  # 참고표가 있는 유형(EF7~)만 — Stage 15-0
     items = [(i["field"], _CALC_NAME.get(i["field"], i["field"]), i["label"]) for i in module.BREAKDOWN["pof"]]
     points: list[ProjectionPoint] = []
     previous: dict | None = None
@@ -137,6 +144,73 @@ async def _projection(session: AsyncSession, module: EquipmentTypeModule, equipm
         )
         previous = calc
     return points
+
+
+_STATUS_RANK = {"normal": 0, "review": 1, "replace": 2}
+
+
+# 전체 예측 요약은 305대 기준 1.6초가 걸려(2026-12-08 측정) 결과를 한 벌 저장해 두고 다시 쓴다(프로세스마다).
+# 점수가 다시 계산되면(입력 반영·점수 갱신·참고표 변경·되돌리기) 점수 이력의 기록 시각이 바뀌므로 그 값과 오늘 날짜,
+# 설비 수, 마지막 변경 이력 번호가 같을 때만 쓴다.
+_summary_cache: tuple[tuple, ProjectionSummary] | None = None
+
+
+async def _summary_key(session: AsyncSession) -> tuple:
+    recorded = (await session.execute(select(func.max(ScoreHistory.recorded_at)))).scalar()
+    count = (await session.execute(select(func.count()).select_from(ScoreSnapshot))).scalar()
+    change = (await session.execute(select(func.max(DataChange.change_id)))).scalar()
+    return (str(session.bind.url), today_kst(), recorded, count, change)
+
+
+async def projection_summary(session: AsyncSession) -> ProjectionSummary:
+    """전체 설비의 5개년 POF 예측 요약(Stage 26-2, 대시보드 '5개년 POF 예측 분포') — 설비별 예측(_projection)과 같은 계산.
+    설비마다 연도별 판정·POF, 처음 상태가 바뀌는 해와 그 해 바뀐 감점 항목, 악화/개선 구분. 사업장·설비유형 필터는 화면이 건다."""
+    global _summary_cache
+    key = await _summary_key(session)
+    if _summary_cache is not None and _summary_cache[0] == key:
+        return _summary_cache[1]
+    result = await _build_projection_summary(session)
+    _summary_cache = (key, result)
+    return result
+
+
+async def _build_projection_summary(session: AsyncSession) -> ProjectionSummary:
+    rows = (await session.execute(
+        select(Equipment).join(ScoreSnapshot, ScoreSnapshot.equipment_id == Equipment.equipment_id)
+        .order_by(Equipment.ef_code, Equipment.factory_code, Equipment.equipment_name)
+    )).scalars().all()
+    options_of: dict[str, dict] = {}
+    items: list[ProjectionSummaryItem] = []
+    base_dates: list[date] = []
+    for equipment in rows:
+        try:
+            module = get_module(equipment.ef_code)
+        except UnknownEquipmentTypeError:
+            continue
+        if equipment.ef_code not in options_of:
+            options_of[equipment.ef_code] = await calc_options(session, module)
+        points = await _projection(session, module, equipment.equipment_id, options_of[equipment.ef_code])
+        if not points:
+            continue
+        base_dates.append(points[0].as_of)
+        statuses = [p.status for p in points]
+        first = next((i for i in range(1, len(points)) if statuses[i] != statuses[i - 1]), None)
+        ranks = [_STATUS_RANK[s] for s in statuses]
+        worse = any(b > a for a, b in zip(ranks, ranks[1:]))
+        better = any(b < a for a, b in zip(ranks, ranks[1:]))
+        items.append(ProjectionSummaryItem(
+            equipment_id=equipment.equipment_id,
+            factory_code=equipment.factory_code,
+            ef_code=equipment.ef_code,
+            ef_name=module.EF_NAME,
+            equipment_name=equipment.equipment_name,
+            statuses=statuses,
+            pof=[p.pof for p in points],
+            first_change=first,
+            change_labels=[c.label for c in points[first].pof_changes] if first is not None else [],
+            trend="mixed" if worse and better else "worse" if worse else "better" if better else "same",
+        ))
+    return ProjectionSummary(base_date=max(base_dates) if base_dates else None, years=PROJECTION_YEARS, items=items)
 
 
 async def get_equipment_detail(session: AsyncSession, equipment_id: int) -> EquipmentDetail | None:

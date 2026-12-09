@@ -26,6 +26,8 @@ defineProps<{ typeDetail: Ef1TypeDetail }>();
               <div class="raw-subtitle">DGA (유중가스)</div>
               <div class="raw-fields">
                 <div class="raw-field"><span>진단일<DiagnosisChip group="dga" /></span><b>{{ na(typeDetail.dga.diag_time) }}</b></div>
+                <!-- 절연유별 가스 기준(2026-12-08) — 비면 광유 기준 -->
+                <div class="raw-field"><span>절연유(판정 기준)</span><b>{{ typeDetail.spec.oil_type ?? "N/A(광유 기준)" }}</b></div>
                 <DiagnosisField field="dga_h2" label="H2">{{ na(typeDetail.dga.dga_h2) }}</DiagnosisField>
                 <DiagnosisField field="dga_c2h2" label="C2H2">{{ na(typeDetail.dga.dga_c2h2) }}</DiagnosisField>
                 <DiagnosisField field="dga_c2h4" label="C2H4">{{ na(typeDetail.dga.dga_c2h4) }}</DiagnosisField>

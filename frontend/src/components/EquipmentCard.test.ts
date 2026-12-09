@@ -55,4 +55,12 @@ describe("EquipmentCard", () => {
     await wrapper.trigger("click");
     expect(wrapper.emitted("select")?.[0]).toEqual([1]);
   });
+
+  it("bolds the bar of the current sort field (2026-12-08)", () => {
+    const wrapper = mount(EquipmentCard, { props: { summary, sortField: "cof" } });
+    const sorted = wrapper.findAll(".bar-row.sorted");
+    expect(sorted).toHaveLength(1);
+    expect(sorted[0].text()).toContain("COF");
+    expect(mount(EquipmentCard, { props: { summary } }).findAll(".sorted")).toHaveLength(0);
+  });
 });

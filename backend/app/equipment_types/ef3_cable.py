@@ -18,6 +18,10 @@ Stage 22 주요 변경(옛 양식 대비, docs/DATA_DICTIONARY.md EF3 절):
 - 임포트 허용값(choices/min/required) — 원본은 모르는 문자열을 조용히 감점 0으로 처리하므로 판정에 쓰이는 값만 받는다.
   최고온도는 -50 이상(온도가속계수 exp 계산이 넘치지 않게).
 - 입력 `3rd_har_leak_curr`는 숫자로 시작해 DB 컬럼은 `third_har_leak_curr`(입력 파일·화면 이름은 그대로).
+
+Stage 27(2026-12-08, 사용자 수정본 schema_eflms_cable_1202_revised.py → ref_data_revised/schema_eflms_cable.py):
+GIS부하차단동작횟수(10회 이상 -12 / 5회 이상 -6)·부분방전알람횟수(× -1)·부분방전이벤트횟수(× -5, 상한 없음)를 입력·POF 감점에
+추가. 세 입력은 설비상태 진단 묶음(recent_diag_date)의 진단 이력에 함께 쌓는다(사용자 결정).
 - 화면 라벨(BREAKDOWN): 원본 계산 라벨에서 "감점"만 뗀다. age_minus는 "경과연수"(2026-10-20 사용자 결정).
 
 공개 인터페이스는 app/equipment_types/base.py의 EquipmentTypeModule.
@@ -114,6 +118,10 @@ INPUT_COLUMNS = [
      "generator": lambda: random.randint(5, 40) / 10},
     {"name": "diff_temp_diag", "label": "열화상진단결과", "dtype": "str", "choices": _DIAG3,
      "generator": lambda: random.choice(_DIAG3)},
+    # Stage 27(2026-12-08) — 횟수 3개
+    {"name": "load_break_num", "label": "GIS부하차단동작횟수", "dtype": "int", "min": 0, "generator": lambda: random.randint(0, 3)},
+    {"name": "pd_alarm_num", "label": "부분방전알람횟수", "dtype": "int", "min": 0, "generator": lambda: random.randint(0, 2)},
+    {"name": "pd_event_num", "label": "부분방전이벤트횟수", "dtype": "int", "min": 0, "generator": lambda: random.randint(0, 1)},
     {"name": "pd_signal_3Mhz", "label": "PD신호크기(3Mhz)", "dtype": "int", "min": 0,
      "generator": lambda: random.randint(10, 90)},
     {"name": "pd_signal_6Mhz", "label": "PD신호크기(6Mhz)", "dtype": "int", "min": 0,
@@ -241,10 +249,19 @@ def cable_move_minus_cal(row):
     return 0
 
 
+def load_break_num_minus_cal(row):
+    s = row["load_break_num"]
+    if s >= 10: return -12
+    if s >= 5: return -6
+    return 0
+
+
 def pof_minus_cal(row):
     return (
         row["age_minus"] + row["load_minus"] + row["temp_minus"]
-        + row["diff_temp_minus"] + row["failure_rate_minus"] + row["pd_minus"]
+        + row["diff_temp_minus"] + row["failure_rate_minus"]
+        + row["load_break_num_minus"] + row["pd_alarm_num_minus"]
+        + row["pd_event_num_minus"] + row["pd_minus"]
         + row["sys_cycle_curr_minus"] + row["svl_leak_curr_minus"]
         + row["la_leak_curr_minus"] + row["joint_ex_damage_minus"]
         + row["cable_move_minus"]
@@ -300,6 +317,9 @@ CALCULATED_COLUMNS = [
     {"name": "diff_temp_minus", "formula": diff_temp_minus_cal},
     {"name": "failure_rate", "formula": failure_rate_cal},
     {"name": "failure_rate_minus", "formula": lambda row: row["failure_rate"] * (-1000)},
+    {"name": "load_break_num_minus", "formula": load_break_num_minus_cal},
+    {"name": "pd_alarm_num_minus", "formula": lambda row: row["pd_alarm_num"] * (-1.0)},
+    {"name": "pd_event_num_minus", "formula": lambda row: row["pd_event_num"] * (-5.0)},
     {"name": "pd_minus", "formula": _diag_minus("pd_diag_rslt")},
     {"name": "sys_cycle_curr_minus", "formula": _diag_minus("sys_cycle_curr_diag")},
     {"name": "svl_leak_curr_minus", "formula": _diag_minus("svl_leak_curr_diag")},
@@ -353,6 +373,7 @@ _INPUTS_BY_MODEL = {
     ),
     CableCondition: (
         "recent_diag_date", "max_load", "max_temp", "max_temp_diag", "diff_temp", "diff_temp_diag",
+        "load_break_num", "pd_alarm_num", "pd_event_num",
         "pd_signal_3Mhz", "pd_signal_6Mhz", "pd_signal_10Mhz", "pd_diag_rslt", "pd_num",
         "sys_cycle_theo_curr", "sys_cycle_curr", "sys_cycle_curr_diag", "svl_leak_curr", "svl_leak_curr_diag",
         "basic_leak_curr", "3rd_har_leak_curr", "la_leak_curr_diag", "joint_ex_damage", "cable_move",
@@ -398,6 +419,9 @@ BREAKDOWN = {
         {"field": "temp_minus", "label": "온도"},
         {"field": "diff_temp_minus", "label": "열화상"},
         {"field": "failure_rate_minus", "label": "온도기반손상률"},
+        {"field": "load_break_num_minus", "label": "GIS부하차단동작횟수"},
+        {"field": "pd_alarm_num_minus", "label": "부분방전알람횟수"},
+        {"field": "pd_event_num_minus", "label": "부분방전이벤트횟수"},
         {"field": "pd_minus", "label": "부분방전"},
         {"field": "sys_cycle_curr_minus", "label": "시스템순환전류"},
         {"field": "svl_leak_curr_minus", "label": "SVL누설전류"},
@@ -465,6 +489,17 @@ FORMULA_DOCS = [
         ],
         note="사용년수에 비례하므로 측정값이 같아도 해마다 커집니다. 최고온도가 5℃ 오르면 약 2배가 되고, 상한은 없습니다.",
     ),
+    fd.steps("load_break_num_minus", "load_break_num", [(10, -12), (5, -6)], op="ge", var_label="GIS부하차단동작횟수", unit="회"),
+    fd.expr(
+        "pd_alarm_num_minus", [r"\text{감점} = \text{부분방전알람횟수} \times (-1)"], inputs=["pd_alarm_num"],
+        examples=[fd.example("알람 0회 → 0", 0.0, pd_alarm_num=0), fd.example("알람 3회 → −3", -3.0, pd_alarm_num=3)],
+        note="횟수에 비례하고 상한은 없습니다(2026-12-08 개정).",
+    ),
+    fd.expr(
+        "pd_event_num_minus", [r"\text{감점} = \text{부분방전이벤트횟수} \times (-5)"], inputs=["pd_event_num"],
+        examples=[fd.example("이벤트 1회 → −5", -5.0, pd_event_num=1), fd.example("이벤트 3회 → −15", -15.0, pd_event_num=3)],
+        note="횟수에 비례하고 상한은 없습니다(2026-12-08 개정).",
+    ),
     fd.mapping("pd_minus", "pd_diag_rslt", _DIAG_MINUS, default_label="양호"),
     fd.mapping("sys_cycle_curr_minus", "sys_cycle_curr_diag", _DIAG_MINUS, default_label="양호"),
     fd.mapping("svl_leak_curr_minus", "svl_leak_curr_diag", _DIAG_MINUS, default_label="정상"),
@@ -509,6 +544,7 @@ DIAGNOSIS_GROUPS = [
     {"key": "condition", "label": "설비상태 진단(안전공사)", "date": "recent_diag_date",
      "fields": [
          "max_load", "max_temp", "max_temp_diag", "diff_temp", "diff_temp_diag",
+         "load_break_num", "pd_alarm_num", "pd_event_num",  # Stage 27 — 같은 진단일로 묶음(사용자 결정)
          "pd_signal_3Mhz", "pd_signal_6Mhz", "pd_signal_10Mhz", "pd_diag_rslt", "pd_num",
          "sys_cycle_theo_curr", "sys_cycle_curr", "sys_cycle_curr_diag", "svl_leak_curr", "svl_leak_curr_diag",
          "basic_leak_curr", "3rd_har_leak_curr", "la_leak_curr_diag", "joint_ex_damage", "cable_move",
@@ -517,6 +553,9 @@ DIAGNOSIS_GROUPS = [
      # 이력 그래프 탭 — 진단 결과는 감점이 붙는 값을 표시, 온도·온도차는 고장률 식에 연속으로 들어가 기준선 없이 추이만
      "charts": {
          "pd_diag_rslt": {"bad": ["요주의", "이상"]},
+         "load_break_num": {"limits": [{"value": 5, "op": "ge", "label": "5회 이상 −6"}, {"value": 10, "op": "ge", "label": "10회 이상 −12"}]},
+         "pd_alarm_num": {"limits": [{"value": 1, "op": "ge", "label": "1회부터 감점"}], "note": "1회당 −1(상한 없음)"},
+         "pd_event_num": {"limits": [{"value": 1, "op": "ge", "label": "1회부터 감점"}], "note": "1회당 −5(상한 없음)"},
          "sys_cycle_curr_diag": {"bad": ["요주의", "이상"]},
          "svl_leak_curr_diag": {"bad": ["요주의", "이상"]},
          "la_leak_curr_diag": {"bad": ["요주의", "이상"]},

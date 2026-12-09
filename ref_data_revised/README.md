@@ -32,6 +32,7 @@
 |---|---|---|---|
 | EF1 변압기 | Furan 연평균 `furan_total_per_year` | 합계 ÷ 오늘까지의 운전년수(해가 갈수록 판정이 좋아짐, 설치 18일 이내 0으로 나눔) | 합계 ÷ **Furan 진단 시점 사용년수**(진단일 - 가동년월, 새 칸 `furan_diag_year`) — 날짜가 지나도 그대로. 진단일 ≤ 가동년월이면 평가 불가(감점 0) |
 | EF1 변압기 | **변압기 로직 개정(2026-12-07, 사용자 수정본)** — 이 파일이 EF1 기준 | DGA 감점 POF 미합산, DGA O₂·N₂·변동 입력, 절연내력 측정값 6개 → 평균 계산, 보호요소 4개 이상 0 / 3개 −2 / 그 밖 −4 | 사용자 수정본(`schema_eflms_transformer_revised_1207.py`)을 이 파일로 옮김: **DGA 감점 POF 합산**, 절연유 `oil_type`(광유/식물유, 계산 안 씀)·진단일 3개(`dielec_str_te_time`·`acid_measure_time`·`moisture_diag_time`) 추가, 절연내력 평균 `dielec_str_te_avg` 직접 입력(20 이상 적합 그대로), O₂·N₂·변동 삭제, 보호요소 3개 이상 0 / 2개 −2 / 2개 미만 −4. 옮기며 바꾼 것: 산가도 진단일 이름 `acid_mesure_time` → `acid_measure_time`, DISPLAY_COLUMNS를 새 입력에 맞춤 |
+| EF1 변압기 | **DGA 절연유·TCG 판정(2026-12-08, 사용자 수정)** | 광유 기준 하나, TCG는 계산만(판정에 안 씀), 절연유는 계산에 안 씀 | 가스별 기준을 절연유별 표 `DGA_LIMITS`(광유 = 이전 기준, 식물유 = 별도 기준·CO₂와 CO₂ ÷ CO 판정 없음) + `DGA_CO2_CO_RATIO`로(절연유 N/A면 광유). **TCG 보정**: 가스 판정 정상이면 TCG 100 이상 추적관리1·200 이상 추적관리2, 추적관리1·2면 TCG 200 이상 이상(`dga_gas_grade` → `dga_diag_cal`) |
 | EF2 GIS | 차단기·절연 상태 `cb_stat_minus`·`insul_stat_minus` | `round(…)` | 소수 그대로 |
 | EF2 GIS | CB 동작특성 기준치 초과 `cb_op_char_over` | 입력 + 감점 -9 | **삭제**(2026-10-19 미사용 결정) |
 | EF2 GIS | 전기적 감점 `gis_elec_minus` | 경과연수 미합산 | 경과연수 `age_minus` **합산**(2026-10-19) |
@@ -41,6 +42,7 @@
 | EF3 케이블 | **횡전개 개정(2026-11-20)** — 입력·계산 전반 | `ref_data/` 원본은 옛 양식(손상률 입력, 측정값 구간, 케이블길이 비용, 회선수 신뢰도) | 이 파일이 EF3 기준 — 사용자 횡전개 수정본(진단결과 등급 감점, 온도기반손상률 계산값, 공동포설, 포설·종단 1·2 중 나쁜 값, 등급형 COF, N+x 신뢰도, 피뢰기누설전류 감점). `docs/DATA_DICTIONARY.md` EF3 절 |
 | EF3 케이블 | 입력 보완(2026-11-23) — 최대부하 `max_load`, 포설·종단 빈칸 | 정수(`int`), 빈칸 규칙 없음 | `float`(소수 허용). 포설방법·종단접속함 1·2 빈칸은 계산식 그대로 0으로 보고 비교(둘 다 빈칸 = 0, 한쪽만 빈칸 = 다른 쪽 감점). N/A는 공통 규칙(한쪽이라도 N/A면 0) |
 | EF3 케이블 | 온도가속계수(2026-11-24, 사용자 수정) | `1/(최고온도 + 298.15)` | `1/(최고온도 + 293.15)`(최고온도 + 20℃의 켈빈). `failure_rate_cal` 한 곳 — 같은 입력에서 손상률 감점이 약 절반 |
+| EF3 케이블 | **케이블 로직 개정(2026-12-08, 사용자 수정본 `schema_eflms_cable_1202_revised.py`)** | GIS부하차단·부분방전 알람·이벤트 횟수 없음 | 입력 3개 추가(`load_break_num`·`pd_alarm_num`·`pd_event_num`) + 감점 3개(부하차단 10회 이상 −12 / 5회 이상 −6, 알람 횟수 × −1, 이벤트 횟수 × −5 — 상한 없음) POF 합산. 옮기며 이벤트 감점 줄에 잘못 복사된 `# 시스템:` 주석만 뺐다
 | EF4 수배전반 | 차단기 상태 `cb_stat_minus`, 피해규모 `scale_dam_chk_minus` | `round(…)` | 소수 그대로 |
 | EF5 UPS·EF6 VDP | 부품 고장확률 5종 `cb`·`cap`·`fan`·`igbt`·`board_stat_minus`, 전기실 온도 `elec_room_max_temp_minus` | `round(…)` | 소수 그대로 |
 | EF5 UPS·EF6 VDP | 부하율·모듈 순환전류·모듈 전압차·소음 감점 | `int(…)` | 소수 그대로 |
@@ -50,7 +52,7 @@
 
 ## 코드에 반영하지 않은 것 (시스템이 데이터를 다루는 방식 — 각 파일 머리말에도 적음)
 
-- **값 없음(N/A)**: 입력파일의 `N/A`는 null로 저장되고, null을 읽는 감점은 0, 그 밖의 파생값은 null(`backend/app/equipment_types/na.py`). 수정본은 원본처럼 값이 다 있는 입력을 전제로 한다. 예외로 EF1 DGA 판정은 빈 가스를 기준을 넘지 않은 것으로 보고 있는 가스로 판정한다(CO₂/CO 비는 둘 다 있고 CO > 0일 때만, 8종 모두 비면 감점 0 — 2026-12-08, `ef1_transformer.dga_diag_cal`). 값이 다 있으면 `schema_eflms.py`의 `dga_diag_cal`과 결과가 같다.
+- **값 없음(N/A)**: 입력파일의 `N/A`는 null로 저장되고, null을 읽는 감점은 0, 그 밖의 파생값은 null(`backend/app/equipment_types/na.py`). 수정본은 원본처럼 값이 다 있는 입력을 전제로 한다. 예외로 EF1 DGA 판정은 빈 가스를 기준을 넘지 않은 것으로 보고 있는 가스로 판정한다(CO₂/CO 비는 둘 다 있고 CO > 0일 때만, 8종 모두 비면 감점 0 — 2026-12-08, `ef1_transformer.dga_diag_cal`). TCG가 N/A(6종 중 하나라도 빔)면 TCG 보정 없이 가스 판정만 쓴다. 값이 다 있으면 `schema_eflms.py`의 `dga_diag_cal`과 결과가 같다.
 - **계산 기준일**: 시스템은 기준일을 지정할 수 있다(기본 오늘 = 수정본의 `date.today()`).
 - **임포트 허용값**: 원본 판정에 없는 값은 행 오류로 거부(`docs/DATA_DICTIONARY.md` 각 유형 절).
 - **전압 0**: EF4~EF7은 원본에 전압 입력이 없어 시스템이 공통 `voltage`에 0을 채운다.

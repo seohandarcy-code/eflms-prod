@@ -4,6 +4,8 @@
 // 행 편집(DataRowEditor — 지금 데이터를 표로 고치고 고친 행만 같은 검증·반영으로), 그리고 현재 데이터 내려받기.
 // 검증·계산 규칙은 명령줄(import_data / import_reference)과 같다 — 백엔드가 같은 서비스를 부른다.
 // 리셋(전체 비우기)은 일부러 없다 — 명령줄로만.
+// 진단 이력 전용 파일(Stage 24-2): 대상에 "진단 이력 · 묶음"을 고르면(table 값 "history:<key>") 그 묶음 값만 붙여넣기로
+// 추가·갱신한다(교체·행 편집 없음). 내려받기 표에도 묶음별 버튼.
 import { computed, onMounted, ref, watch, type Ref } from "vue";
 import {
   downloadDataExport,
@@ -28,7 +30,8 @@ const targets = ref<DataTarget[]>([]);
 const loadError = ref<string | null>(null);
 
 const efCode = ref("");
-const table = ref(""); // "" = 설비 데이터, 아니면 참고표 이름
+const table = ref(""); // "" = 설비 데이터, "history:<묶음 key>" = 진단 이력 파일, 아니면 참고표 이름
+const HISTORY_PREFIX = "history:";
 const replace = ref(false);
 const text = ref("");
 const fileInput = ref<HTMLInputElement | null>(null);
@@ -58,13 +61,19 @@ const dumpError = ref(false);
 const PREVIEW_LIMIT = 200;
 
 const target = computed(() => targets.value.find((t) => t.ef_code === efCode.value) ?? null);
-const referenceTable = computed(() => target.value?.reference_tables.find((r) => r.name === table.value) ?? null);
+const historyKey = computed(() => (table.value.startsWith(HISTORY_PREFIX) ? table.value.slice(HISTORY_PREFIX.length) : ""));
+const referenceName = computed(() => (historyKey.value ? "" : table.value));
+const historyGroup = computed(() => target.value?.history_groups?.find((g) => g.key === historyKey.value) ?? null);
+const referenceTable = computed(() => target.value?.reference_tables.find((r) => r.name === referenceName.value) ?? null);
 const targetLabel = computed(() => {
   if (!target.value) return "";
   const base = typeLabel(target.value.ef_name, target.value.ef_code);
+  if (historyGroup.value) return `${base} · 진단 이력 ${historyGroup.value.label}`;
   return referenceTable.value ? `${base} · 참고표 ${referenceTable.value.label}` : `${base} · 설비 데이터`;
 });
 const unit = computed(() => (table.value ? "행" : "건"));
+// 진단 이력 파일의 "같은 행" — 설비 + 진단일
+const sameRowLabel = computed(() => (historyKey.value ? "설비·진단일" : table.value ? "행" : "설비"));
 // 교체하면 지워질 현재 건수
 const existingCount = computed(() =>
   referenceTable.value ? referenceTable.value.rows : (target.value?.equipment_count ?? 0)
@@ -90,6 +99,10 @@ const errorsByCell = computed(() => {
 });
 const errorRows = computed(() => new Set((checkResult.value?.row_errors ?? []).map((e) => e.row_number)));
 const actionByRow = computed(() => new Map((checkResult.value?.row_actions ?? []).map((a) => [a.row_number, a.action])));
+// 진단 이력 파일에서 그 설비의 최근 진단이 되는 줄(바뀌는 줄만 — 점수에 씀)
+const currentRows = computed(
+  () => new Set((checkResult.value?.row_actions ?? []).filter((a) => a.current && a.action !== "변경 없음").map((a) => a.row_number)),
+);
 
 // 미리보기 행 — 오류 행을 위로
 const previewRows = computed<PastedRow[]>(() => {
@@ -117,7 +130,7 @@ async function loadTemplate() {
   template.value = null;
   if (!auth.token || !efCode.value) return;
   try {
-    template.value = await fetchDataTemplate(auth.token, efCode.value, table.value);
+    template.value = await fetchDataTemplate(auth.token, efCode.value, referenceName.value, historyKey.value);
   } catch {
     template.value = null;
   }
@@ -160,6 +173,12 @@ guardChange(inputMode);
 // 행 편집은 추가·갱신만 — 교체를 고른 채 행 편집으로 오면 추가·갱신으로 돌린다
 watch(inputMode, (mode) => {
   if (mode === "grid") replace.value = false;
+});
+// 진단 이력 파일은 붙여넣기 추가·갱신만(교체·행 편집 없음)
+watch(historyKey, (key) => {
+  if (!key) return;
+  replace.value = false;
+  inputMode.value = "paste";
 });
 
 // 대상·방식·내용이 바뀌면 이전 검증은 무효 — 같은 조건으로 다시 검증해야 확정할 수 있다.
@@ -221,9 +240,10 @@ async function send(check: boolean) {
     const result = await importPastedData(auth.token, {
       text: snapshot,
       efCode: efCode.value,
-      table: table.value,
+      table: referenceName.value,
       replace: replace.value,
       check,
+      history: historyKey.value,
     });
     if (check) {
       checkResult.value = result;
@@ -247,13 +267,14 @@ async function send(check: boolean) {
   }
 }
 
-async function onExport(code: string, tableName: string) {
+async function onExport(code: string, tableName: string, history?: { key: string; label: string }) {
   if (!auth.token) return;
-  exportBusy.value = `${code}:${tableName}`;
+  exportBusy.value = `${code}:${tableName}:${history?.key ?? ""}`;
   exportMessage.value = null;
   try {
-    const rows = await downloadDataExport(auth.token, code, tableName);
-    exportMessage.value = `${code} ${tableName ? "참고표 " + tableName : "설비 데이터"} ${rows}건을 내려받았습니다.`;
+    const rows = await downloadDataExport(auth.token, code, tableName, history?.key ?? "");
+    const what = history ? `진단 이력 ${history.label}` : tableName ? "참고표 " + tableName : "설비 데이터";
+    exportMessage.value = `${code} ${what} ${rows}건을 내려받았습니다.`;
   } catch {
     exportMessage.value = "내려받기에 실패했습니다.";
   } finally {
@@ -331,6 +352,10 @@ onMounted(async () => {
               <input v-model="table" type="radio" :value="r.name" :disabled="busy" />
               참고표 · {{ r.label }} ({{ r.rows }}행)
             </label>
+            <label v-for="g in target?.history_groups ?? []" :key="g.key" class="choice">
+              <input v-model="table" type="radio" :value="HISTORY_PREFIX + g.key" :disabled="busy" />
+              진단 이력 · {{ g.label }} ({{ g.rows }}건)
+            </label>
           </div>
         </div>
 
@@ -339,13 +364,19 @@ onMounted(async () => {
           <div class="choices">
             <label class="choice">
               <input v-model="replace" type="radio" :value="false" :disabled="busy" />
-              추가·갱신 <span class="choice-note">같은 {{ table ? "행" : "설비" }}는 갱신, 새 것은 추가</span>
+              추가·갱신 <span class="choice-note">같은 {{ sameRowLabel }}는 갱신, 새 것은 추가</span>
             </label>
-            <label class="choice" :class="{ 'choice-off': inputMode === 'grid' }">
-              <input v-model="replace" type="radio" :value="true" :disabled="busy || inputMode === 'grid'" />
+            <label class="choice" :class="{ 'choice-off': inputMode === 'grid' || historyKey }">
+              <input v-model="replace" type="radio" :value="true" :disabled="busy || inputMode === 'grid' || !!historyKey" />
               교체
               <span class="choice-note">
-                {{ inputMode === "grid" ? "행 편집에서는 쓰지 않음(붙여넣기에서만)" : `기존 ${existingCount}${unit}을 지우고 붙여넣은 내용으로` }}
+                {{
+                  historyKey
+                    ? "진단 이력에서는 쓰지 않음(추가·갱신만)"
+                    : inputMode === "grid"
+                      ? "행 편집에서는 쓰지 않음(붙여넣기에서만)"
+                      : `기존 ${existingCount}${unit}을 지우고 붙여넣은 내용으로`
+                }}
               </span>
             </label>
           </div>
@@ -356,7 +387,7 @@ onMounted(async () => {
             <button type="button" role="tab" :aria-selected="inputMode === 'paste'" :class="{ active: inputMode === 'paste' }" :disabled="busy" @click="inputMode = 'paste'">
               붙여넣기
             </button>
-            <button type="button" role="tab" :aria-selected="inputMode === 'grid'" :class="{ active: inputMode === 'grid' }" :disabled="busy" @click="inputMode = 'grid'">
+            <button type="button" role="tab" :aria-selected="inputMode === 'grid'" :class="{ active: inputMode === 'grid' }" :disabled="busy || !!historyKey" :title="historyKey ? '진단 이력은 붙여넣기로만 넣습니다 — 고칠 때는 내려받아 고친 뒤 다시 붙여넣기' : undefined" @click="inputMode = 'grid'">
               행 편집
             </button>
           </div>
@@ -364,7 +395,7 @@ onMounted(async () => {
       </div>
 
       <DataRowEditor
-        v-if="inputMode === 'grid' && efCode"
+        v-if="inputMode === 'grid' && efCode && !historyKey"
         :ef-code="efCode"
         :table="table"
         @dirty="(n) => (editorDirty = n)"
@@ -392,8 +423,11 @@ onMounted(async () => {
 
         <div v-if="showTemplate && template" class="template-box">
           <div class="template-note">
-            같은 {{ table ? "행" : "설비" }} 판정: <span class="mono">{{ template.key.join(" + ") }}</span> · 날짜는 YYYY-MM-DD ·
+            같은 {{ sameRowLabel }} 판정: <span class="mono">{{ template.key.join(" + ") }}</span> · 날짜는 YYYY-MM-DD ·
             값이 없으면 <span class="mono">N/A</span>(허용 컬럼만, 감점 0으로 계산)
+            <template v-if="historyKey">
+              · 등록된 설비만 넣을 수 있고, 진단일이 그 설비의 가장 최근이면 현재값과 점수가 바뀝니다(옛 진단은 이력에만)
+            </template>
           </div>
           <div class="template-scroll">
             <table class="template-table">
@@ -428,7 +462,9 @@ onMounted(async () => {
           <template v-if="pasted.header.length">
             헤더 <b>{{ pasted.header.length }}</b>개 컬럼 · 데이터 <b>{{ pasted.rows.length }}</b>행
             <span v-if="missingColumns.length" class="stat-warn">· 양식에 있는데 없는 컬럼: {{ missingColumns.join(", ") }}</span>
-            <span v-if="extraColumns.length" class="stat-muted">· 양식에 없는 컬럼(값은 보관, 계산 안 씀): {{ extraColumns.join(", ") }}</span>
+            <span v-if="extraColumns.length" class="stat-muted">
+              · 양식에 없는 컬럼({{ historyKey ? "저장 안 함" : "값은 보관, 계산 안 씀" }}): {{ extraColumns.join(", ") }}
+            </span>
           </template>
           <span v-else class="stat-muted">아직 붙여넣은 내용이 없습니다.</span>
         </div>
@@ -478,6 +514,7 @@ onMounted(async () => {
                   <span v-else-if="actionByRow.get(row.rowNumber) === '갱신'" class="tag tag-update">갱신</span>
                   <span v-else-if="actionByRow.get(row.rowNumber) === '변경 없음'" class="tag tag-same">변경 없음</span>
                   <span v-else-if="actionByRow.get(row.rowNumber)" class="tag tag-add">추가</span>
+                  <span v-if="currentRows.has(row.rowNumber)" class="tag tag-current" title="이 설비의 가장 최근 진단 — 현재값과 점수에 씁니다">최근</span>
                 </td>
                 <td
                   v-for="(h, ci) in checkedPreview.header"
@@ -497,7 +534,7 @@ onMounted(async () => {
 
         <ul class="msg-list muted">
           <li v-if="checkResult.unknown_columns.length">
-            양식에 없는 컬럼(값은 보관, 계산에는 안 씀): {{ checkResult.unknown_columns.join(", ") }}
+            양식에 없는 컬럼({{ checkResult.kind === "history" ? "저장 안 함" : "값은 보관, 계산에는 안 씀" }}): {{ checkResult.unknown_columns.join(", ") }}
           </li>
           <li v-if="checkResult.ignored_columns?.length">건너뛴 컬럼: {{ checkResult.ignored_columns.join(", ") }}</li>
           <li v-if="naSummary(checkResult)">N/A(감점 0으로 계산): {{ naSummary(checkResult) }}</li>
@@ -520,6 +557,9 @@ onMounted(async () => {
               <template v-if="actionCounts.same">(지금과 같은 <b>{{ actionCounts.same }}{{ unit }}</b>은 반영하지 않습니다 — 반영일도 그대로)</template>
             </span>
             <span v-if="checkResult.kind === 'reference'" class="choice-note">반영하면 이 유형 설비 점수를 다시 계산합니다.</span>
+            <span v-if="checkResult.kind === 'history'" class="choice-note">
+              설비 {{ checkResult.equipment_count ?? 0 }}대 — 최근 진단이 바뀌는 {{ checkResult.score_changed ?? 0 }}대는 점수를 다시 계산합니다.
+            </span>
           </div>
           <div class="apply-row">
             <label v-if="replace" class="confirm">
@@ -576,7 +616,7 @@ psql -v ON_ERROR_STOP=1 -d eflms_new -f eflms_full_YYYYMMDD_HHMM.sql</pre>
       </p>
       <table class="export-table">
         <thead>
-          <tr><th>설비유형</th><th>설비 데이터</th><th>참고표</th></tr>
+          <tr><th>설비유형</th><th>설비 데이터</th><th>참고표</th><th>진단 이력</th></tr>
         </thead>
         <tbody>
           <tr v-for="t in targets" :key="t.ef_code">
@@ -602,6 +642,19 @@ psql -v ON_ERROR_STOP=1 -d eflms_new -f eflms_full_YYYYMMDD_HHMM.sql</pre>
                 @click="onExport(t.ef_code, r.name)"
               >
                 {{ r.label }} {{ r.rows }}행
+              </button>
+            </td>
+            <td>
+              <span v-if="!t.history_groups?.length" class="muted-text">—</span>
+              <button
+                v-for="g in t.history_groups ?? []"
+                :key="g.key"
+                type="button"
+                class="btn small"
+                :disabled="exportBusy !== null || t.equipment_count === 0"
+                @click="onExport(t.ef_code, '', g)"
+              >
+                {{ g.label }}
               </button>
             </td>
           </tr>
@@ -984,6 +1037,11 @@ select {
 .tag-update {
   color: #4a5bb5;
   background: #e8ebfa;
+}
+.tag-current {
+  margin-left: 4px;
+  color: #8a5a0f;
+  background: #fbf0dc;
 }
 .tag-error {
   color: #c4392b;
