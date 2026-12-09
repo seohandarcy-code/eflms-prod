@@ -1,14 +1,17 @@
 // 대시보드 "5개년 POF(설비상태) 예측 분포"(Stage 26-2, 시안 수정안 A) 계산 — 화면은 이 결과를 그리기만 한다.
-// - 연도별 상태 수(세로 누적 기둥), 설비유형별/사업장별 × 연도 표(숫자 기준은 고른 상태, 기본 즉시교체)
-// - 선택: 기둥·표 칸 = {연도, 상태} 한 칸, 표의 줄 = 묶음(설비유형 또는 사업장). 목록은 두 조건을 모두 만족하는 설비.
+// - 연도별 상태 수(세로 누적 기둥), 설비유형별/사업장별 × 연도 표(숫자 기준은 켠 상태들의 합 — 기본 교체검토+즉시교체, Stage 28)
+// - 선택: 기둥·표 칸 = {연도, 상태들}, 표의 줄 = 묶음(설비유형 또는 사업장). 목록은 두 조건을 모두 만족하는 설비.
 //   아무 칸도 안 골랐으면 "변화 예상 설비"(5년 안에 판정이 바뀌는 설비).
 import type { EquipmentStatus, ProjectionSummaryItem } from "../types/equipment";
+import { statusLabel } from "./statusStyle";
 
 export const STATUSES: EquipmentStatus[] = ["normal", "review", "replace"];
+/** 표 숫자 기준의 기본값 — 교체검토 + 즉시교체 */
+export const DEFAULT_METRIC: EquipmentStatus[] = ["review", "replace"];
 export type GroupMode = "type" | "site";
 export interface CellPick {
   year: number;
-  status: EquipmentStatus;
+  statuses: EquipmentStatus[];
 }
 export interface GroupPick {
   mode: GroupMode;
@@ -48,8 +51,26 @@ function groupKey(item: ProjectionSummaryItem, mode: GroupMode): string {
   return mode === "type" ? item.ef_code : item.factory_code;
 }
 
-/** 묶음 × 연도 표 — 값은 그 해 status인 설비 수. 설비유형은 코드순(EF1~), 사업장은 이름순. */
-export function groupMatrix(items: ProjectionSummaryItem[], mode: GroupMode, status: EquipmentStatus, years: number): MatrixRow[] {
+/** 상태 단추 켜고 끄기 — 순서는 정상·교체검토·즉시교체로 맞추고, 마지막 하나는 끌 수 없다. */
+export function toggleStatus(current: EquipmentStatus[], status: EquipmentStatus): EquipmentStatus[] {
+  const on = current.includes(status);
+  if (on && current.length === 1) return current;
+  return STATUSES.filter((s) => (s === status ? !on : current.includes(s)));
+}
+
+/** "교체검토·즉시교체"처럼 상태 목록을 한 줄로 */
+export function statusesLabel(statuses: EquipmentStatus[]): string {
+  return STATUSES.filter((s) => statuses.includes(s)).map(statusLabel).join("·");
+}
+
+/** 표 칸 색 계열 — 나쁜 상태만이면 빨강, 정상만이면 초록, 섞이면 회청색(좋음·나쁨이 섞인 수라 경고색을 쓰지 않음) */
+export function metricTone(statuses: EquipmentStatus[]): "bad" | "good" | "mixed" {
+  if (!statuses.includes("normal")) return "bad";
+  return statuses.length === 1 ? "good" : "mixed";
+}
+
+/** 묶음 × 연도 표 — 값은 그 해 statuses 중 하나인 설비 수. 설비유형은 코드순(EF1~), 사업장은 이름순. */
+export function groupMatrix(items: ProjectionSummaryItem[], mode: GroupMode, statuses: EquipmentStatus[], years: number): MatrixRow[] {
   const rows = new Map<string, MatrixRow>();
   for (const item of items) {
     const key = groupKey(item, mode);
@@ -60,7 +81,7 @@ export function groupMatrix(items: ProjectionSummaryItem[], mode: GroupMode, sta
     }
     row.total += 1;
     item.statuses.forEach((s, y) => {
-      if (s === status) row!.values[y] += 1;
+      if (statuses.includes(s)) row!.values[y] += 1;
     });
   }
   return [...rows.values()]
@@ -68,10 +89,10 @@ export function groupMatrix(items: ProjectionSummaryItem[], mode: GroupMode, sta
     .sort((a, b) => a.key.localeCompare(b.key, undefined, { numeric: true }));
 }
 
-/** 목록 — 고른 칸(연도·상태)과 묶음을 모두 만족하는 설비. 칸을 안 골랐으면 변화 예상 설비. */
+/** 목록 — 고른 칸(연도·상태들)과 묶음을 모두 만족하는 설비. 칸을 안 골랐으면 변화 예상 설비. */
 export function pickItems(items: ProjectionSummaryItem[], cell: CellPick | null, group: GroupPick | null): ProjectionSummaryItem[] {
   let list = group ? items.filter((i) => groupKey(i, group.mode) === group.key) : items;
-  list = cell ? list.filter((i) => i.statuses[cell.year] === cell.status) : list.filter((i) => i.first_change !== null);
+  list = cell ? list.filter((i) => cell.statuses.includes(i.statuses[cell.year])) : list.filter((i) => i.first_change !== null);
   const last = (i: ProjectionSummaryItem) => i.statuses.length - 1;
   return [...list].sort(
     (a, b) =>

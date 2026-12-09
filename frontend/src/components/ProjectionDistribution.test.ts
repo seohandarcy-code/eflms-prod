@@ -53,11 +53,30 @@ describe("ProjectionDistribution", () => {
     expect(fetchProjectionSummary).toHaveBeenCalledTimes(1);
   });
 
+  it("sums review + replace in the table by default and toggles statuses", async () => {
+    const w = await openPanel();
+    const pressed = () => w.findAll(".proj-metric-btn").filter((b) => b.attributes("aria-pressed") === "true").map((b) => b.text());
+    expect(pressed()).toEqual(["교체검토", "즉시교체"]);
+    expect(w.find('button[aria-label="배터리 올해 교체검토·즉시교체 2대"]').exists()).toBe(true);
+    await w.find('button[aria-label="변압기 2027 교체검토·즉시교체 1대"]').trigger("click");
+    expect(w.find(".proj-list-title").text()).toBe("변압기 · 2027년 교체검토·즉시교체 1대");
+    await w.findAll(".proj-metric-btn")[0].trigger("click"); // 정상 켜기 → 고른 칸도 같이
+    expect(pressed()).toEqual(["정상", "교체검토", "즉시교체"]);
+    expect(w.find(".proj-list-title").text()).toBe("변압기 · 2027년 정상·교체검토·즉시교체 2대");
+    await w.findAll(".proj-metric-btn")[1].trigger("click");
+    await w.findAll(".proj-metric-btn")[2].trigger("click");
+    await w.findAll(".proj-metric-btn")[0].trigger("click"); // 마지막 하나는 끌 수 없음
+    expect(pressed()).toEqual(["정상"]);
+    await w.find(".proj-toggle").trigger("click");
+    await w.find(".proj-toggle").trigger("click");
+    expect(pressed()).toEqual(["교체검토", "즉시교체"]);
+  });
+
   it("filters the list by a column segment, then by a table row", async () => {
     const w = await openPanel();
     await w.find('button[aria-label="2029 즉시교체 3대"]').trigger("click");
     expect(w.find(".proj-list-title").text()).toBe("2029년 즉시교체 3대");
-    expect(w.find(".proj-metric").text()).toContain("즉시교체");
+    expect(w.findAll(".proj-metric-btn").filter((b) => b.attributes("aria-pressed") === "true").map((b) => b.text())).toEqual(["즉시교체"]);
     await w.find('button[aria-label="배터리 2029 즉시교체 2대"]').trigger("click");
     expect(w.find(".proj-list-title").text()).toBe("배터리 · 2029년 즉시교체 2대");
     expect(w.findAll(".proj-chip").map((c) => c.text())).toEqual(["2029년 · 즉시교체 ✕", "배터리 ✕"]);

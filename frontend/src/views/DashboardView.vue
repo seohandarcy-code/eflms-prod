@@ -307,7 +307,7 @@ function reasonCardStyle(item: EquipmentSummary, isActive: boolean) {
 
           <div class="list-header">
             <div class="list-title">
-              POF(설비상태)·COF(고장영향성)·DOF(고장예방력) 지수 3차원 분포도
+              POF(설비상태)·COF(고장영향성)·DOF(고장예방력) 지수 분포도
               <span class="guide-link-wrap">
                 <RouterLink to="/guide" class="guide-link">?</RouterLink>
                 <div class="guide-tooltip">
@@ -445,7 +445,7 @@ function reasonCardStyle(item: EquipmentSummary, isActive: boolean) {
             <div class="list-title">설비 목록</div>
             <div class="list-hint">
               {{ searchQuery ? `전체 ${store.equipmentList.length}건 중 ${displayList.length}건 검색됨` : `전체 ${displayList.length}건` }}
-              · 정렬: {{ sortLabel(sortField, sortDir) }} · 카드를 클릭하면(또는 위 3D 그래프의 점을 클릭하면) 아래 상세정보가 갱신됩니다
+              · 정렬: {{ sortLabel(sortField, sortDir) }} · 카드를 클릭하면(또는 위 분포도의 점을 클릭하면) 아래 상세정보가 갱신됩니다
             </div>
           </div>
 

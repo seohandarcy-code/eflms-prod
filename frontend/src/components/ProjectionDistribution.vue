@@ -2,7 +2,7 @@
 // 대시보드 "5개년 POF(설비상태) 예측 분포"(Stage 26-2, 시안 수정안 A) — 점검필요 카드 안의 펼침 영역.
 // 펼치는 버튼·묶음 상자 모양은 설비 상세 "원본 데이터 전체 보기"와 같게 맞춘다(회색 알약 버튼, 연한 테두리 상자, 빨간 작은 제목).
 // - 왼쪽: 연도별 세로 누적 기둥(아래부터 즉시교체·교체검토·정상) + 같은 연도 열의 설비유형별/사업장별 표
-//   (보이는 설비에 설비유형·사업장이 2개 이상일 때만, 숫자 기준은 고른 상태 — 기본 즉시교체)
+//   (보이는 설비에 설비유형·사업장이 2개 이상일 때만, 숫자 기준은 켠 상태들의 합 — 기본 교체검토+즉시교체, 여러 개 켤 수 있음)
 // - 오른쪽: 설비 목록 — 기둥·표 칸을 고르면 그 해 그 상태 설비, 표 줄(묶음)로 더 좁힘, 아무것도 안 고르면 변화 예상 설비
 // 데이터는 처음 펼칠 때 받고(`/api/equipment/projection-summary`), 메인 화면 데이터를 다시 받으면 새로 받는다.
 // 사업장·설비유형 필터는 equipmentIds(메인 화면 필터를 건 설비)로 건다 — KPI와 숫자가 같다.
@@ -12,10 +12,15 @@ import type { EquipmentStatus, ProjectionSummary, ProjectionSummaryItem } from "
 import { formatScore } from "../utils/formatValue";
 import { statusBg, statusColor, statusLabel } from "../utils/statusStyle";
 import {
+  DEFAULT_METRIC,
+  STATUSES,
   groupMatrix,
+  metricTone,
   groupModes,
   pickItems,
   statusCounts,
+  statusesLabel,
+  toggleStatus,
   trendCounts,
   yearLabels,
   type CellPick,
@@ -34,10 +39,16 @@ const stale = ref(false);
 const cell = ref<CellPick | null>(null);
 const group = ref<GroupPick | null>(null);
 const mode = ref<GroupMode>("type");
+const metric = ref<EquipmentStatus[]>([...DEFAULT_METRIC]); // 표 숫자 기준(켠 상태들)
 
 const STACK: EquipmentStatus[] = ["normal", "review", "replace"]; // 위에서 아래로 그린다(아래가 즉시교체)
 const CHART_PX = 190;
-const RAMP = ["#fbf3f2", "#f6d6d2", "#eba79f", "#d9685b", "#a8301f"];
+// 표 칸 색 — 켠 상태에 따라 계열을 고른다(옅음 → 짙음, 짙은 두 칸은 흰 글자)
+const RAMPS = {
+  bad: { steps: ["#fbf3f2", "#f6d6d2", "#eba79f", "#d9685b", "#a8301f"], ink: "#5c1a12" },
+  good: { steps: ["#f1f8f3", "#d3ead9", "#9dcfaa", "#4e9e65", "#22693a"], ink: "#173f24" },
+  mixed: { steps: ["#f2f5f8", "#d9e1ea", "#aebdcd", "#6b819b", "#3c4f66"], ink: "#24303f" },
+};
 
 async function load() {
   loading.value = true;
@@ -54,6 +65,11 @@ async function load() {
 
 async function toggle() {
   open.value = !open.value;
+  if (open.value) {
+    // 다시 펼치면 숫자 기준은 기본값으로 — 고른 칸도 그 기준과 어긋나지 않게 지운다
+    metric.value = [...DEFAULT_METRIC];
+    cell.value = null;
+  }
   if (open.value && (!summary.value || stale.value)) await load();
 }
 
@@ -77,7 +93,6 @@ const visible = computed<ProjectionSummaryItem[]>(() => {
 const counts = computed(() => statusCounts(visible.value, years.value));
 const modes = computed(() => groupModes(visible.value));
 const activeMode = computed<GroupMode | null>(() => (modes.value.includes(mode.value) ? mode.value : (modes.value[0] ?? null)));
-const metric = computed<EquipmentStatus>(() => cell.value?.status ?? "replace");
 const rows = computed(() => (activeMode.value ? groupMatrix(visible.value, activeMode.value, metric.value, years.value) : []));
 const rowMax = computed(() => Math.max(1, ...rows.value.flatMap((r) => r.values)));
 const list = computed(() => pickItems(visible.value, cell.value, group.value));
@@ -93,7 +108,7 @@ watch([visible, activeMode], () => {
 
 function segStyle(status: EquipmentStatus, y: number) {
   const total = visible.value.length || 1;
-  const selected = cell.value?.year === y && cell.value?.status === status;
+  const selected = cell.value?.year === y && cell.value.statuses.includes(status);
   return {
     height: `${Math.max(counts.value[status][y] ? 3 : 0, Math.round((counts.value[status][y] / total) * CHART_PX))}px`,
     background: statusColor(status),
@@ -102,29 +117,46 @@ function segStyle(status: EquipmentStatus, y: number) {
   };
 }
 
+function sameStatuses(a: EquipmentStatus[], b: EquipmentStatus[]) {
+  return a.length === b.length && a.every((s) => b.includes(s));
+}
+
+// 기둥 칸을 누르면 숫자 기준도 그 상태 하나로 맞춘다
 function pickCell(y: number, status: EquipmentStatus) {
-  const same = cell.value?.year === y && cell.value?.status === status;
-  cell.value = same ? null : { year: y, status };
+  const same = cell.value?.year === y && sameStatuses(cell.value.statuses, [status]);
+  if (same) {
+    cell.value = null;
+    return;
+  }
+  metric.value = [status];
+  cell.value = { year: y, statuses: [status] };
+}
+
+// 상태 단추 — 고른 칸이 있으면 그 칸의 상태도 같이 바꿔 목록이 표 숫자와 맞게
+function toggleMetric(status: EquipmentStatus) {
+  metric.value = toggleStatus(metric.value, status);
+  if (cell.value) cell.value = { year: cell.value.year, statuses: [...metric.value] };
 }
 
 function pickMatrix(key: string, y: number) {
   if (!activeMode.value) return;
-  const same = group.value?.key === key && cell.value?.year === y && cell.value?.status === metric.value;
+  const same = group.value?.key === key && cell.value?.year === y && sameStatuses(cell.value.statuses, metric.value);
   if (same) {
     group.value = null;
     cell.value = null;
     return;
   }
   group.value = { mode: activeMode.value, key };
-  cell.value = { year: y, status: metric.value };
+  cell.value = { year: y, statuses: [...metric.value] };
 }
 
 function cellStyle(key: string, v: number, y: number) {
   const i = v === 0 ? -1 : Math.min(4, Math.floor((v / rowMax.value) * 4.999));
   const picked = group.value?.key === key && cell.value?.year === y;
+  const ramp = RAMPS[metricTone(metric.value)];
   return {
-    background: i < 0 ? "#f7f8fa" : RAMP[i],
-    color: i < 0 ? "#8891a0" : i >= 3 ? "#ffffff" : "#5c1a12",
+    background: i < 0 ? "#f7f8fa" : ramp.steps[i],
+    color: i < 0 ? "#8891a0" : i >= 3 ? "#ffffff" : ramp.ink,
     boxShadow: picked ? "0 0 0 2px #fff, 0 0 0 4px #1a2230" : cell.value?.year === y ? "inset 0 0 0 1px #1a2230" : "none",
   };
 }
@@ -136,12 +168,17 @@ function groupLabel(g: GroupPick) {
 const listTitle = computed(() => {
   const parts: string[] = [];
   if (group.value) parts.push(groupLabel(group.value));
-  if (cell.value) parts.push(`${cell.value.year === 0 ? "올해" : `${labels.value[cell.value.year]}년`} ${statusLabel(cell.value.status)}`);
+  if (cell.value) parts.push(`${cell.value.year === 0 ? "올해" : `${labels.value[cell.value.year]}년`} ${statusesLabel(cell.value.statuses)}`);
   return cell.value ? `${parts.join(" · ")} ${list.value.length}대` : `${parts.length ? parts[0] + " · " : ""}변화 예상 설비 ${list.value.length}대`;
 });
 
 function chip(status: EquipmentStatus) {
   return { background: statusBg(status), color: statusColor(status) };
+}
+
+function metricStyle(status: EquipmentStatus) {
+  const on = metric.value.includes(status);
+  return on ? { background: statusBg(status), color: statusColor(status), borderColor: statusColor(status) } : {};
 }
 
 function whenText(item: ProjectionSummaryItem) {
@@ -187,7 +224,7 @@ function clearAll() {
                 :style="segStyle(s, y)"
                 :aria-label="`${label} ${statusLabel(s)} ${counts[s][y]}대`"
                 :title="`${label} ${statusLabel(s)} ${counts[s][y]}대`"
-                :aria-pressed="cell?.year === y && cell?.status === s"
+                :aria-pressed="cell?.year === y && cell.statuses.includes(s)"
                 @click="pickCell(y, s)"
               />
             </div>
@@ -215,7 +252,22 @@ function clearAll() {
                 </button>
               </div>
               <span v-else class="proj-tab-single">{{ activeMode === "type" ? "설비유형별" : "사업장별" }}</span>
-              <span class="proj-metric">숫자 기준: <b :style="{ color: statusColor(metric) }">{{ statusLabel(metric) }}</b> (위 기둥에서 고른 상태)</span>
+              <div class="proj-metric" role="group" aria-label="표 숫자 기준 상태">
+                <span>숫자 기준</span>
+                <button
+                  v-for="s in STATUSES"
+                  :key="s"
+                  type="button"
+                  class="proj-metric-btn"
+                  :class="{ on: metric.includes(s) }"
+                  :style="metricStyle(s)"
+                  :aria-pressed="metric.includes(s)"
+                  @click="toggleMetric(s)"
+                >
+                  {{ statusLabel(s) }}
+                </button>
+                <small>합계 · 위 기둥 칸을 누르면 그 상태로 맞춰짐</small>
+              </div>
             </div>
             <div class="proj-matrix">
               <div v-for="row in rows" :key="row.key" class="proj-grid proj-row">
@@ -226,7 +278,7 @@ function clearAll() {
                   type="button"
                   class="proj-cell"
                   :style="cellStyle(row.key, v, y)"
-                  :aria-label="`${row.label} ${labels[y]} ${statusLabel(metric)} ${v}대`"
+                  :aria-label="`${row.label} ${labels[y]} ${statusesLabel(metric)} ${v}대`"
                   @click="pickMatrix(row.key, y)"
                 >
                   {{ v }}
@@ -241,7 +293,7 @@ function clearAll() {
           <div class="proj-title">설비 목록</div>
           <div v-if="cell || group" class="proj-chips">
             <button v-if="cell" type="button" class="proj-chip" @click="cell = null">
-              {{ cell.year === 0 ? "올해" : `${labels[cell.year]}년` }} · {{ statusLabel(cell.status) }} <span aria-hidden="true">✕</span>
+              {{ cell.year === 0 ? "올해" : `${labels[cell.year]}년` }} · {{ statusesLabel(cell.statuses) }} <span aria-hidden="true">✕</span>
             </button>
             <button v-if="group" type="button" class="proj-chip" @click="group = null">
               {{ groupLabel(group) }} <span aria-hidden="true">✕</span>
@@ -439,8 +491,38 @@ function clearAll() {
   color: #4a5361;
 }
 .proj-metric {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
   font-size: 11px;
   color: #4a5361;
+}
+.proj-metric > span {
+  font-weight: 600;
+  margin-right: 2px;
+}
+.proj-metric small {
+  font-size: 10px;
+  color: #6b7380;
+  margin-left: 2px;
+}
+.proj-metric-btn {
+  min-height: 26px;
+  padding: 0 10px;
+  border: 1px solid #d8dbe2;
+  border-radius: 999px;
+  background: #fff;
+  color: #6b7380;
+  font: 500 11px "IBM Plex Sans", system-ui, sans-serif;
+  cursor: pointer;
+}
+.proj-metric-btn.on {
+  font-weight: 700;
+}
+.proj-metric-btn:focus-visible {
+  outline: 2px solid #1f5fa8;
+  outline-offset: 2px;
 }
 .proj-matrix {
   max-height: 290px;
