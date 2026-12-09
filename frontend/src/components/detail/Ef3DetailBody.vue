@@ -15,12 +15,12 @@ defineProps<{ typeDetail: Ef3TypeDetail }>();
   <div class="raw-group">
     <div class="raw-title">POF(설비상태) 구성</div>
     <div class="raw-fields">
-      <div class="raw-field"><span>안전공사최근진단일<DiagnosisChip group="condition" /></span><b>{{ na(typeDetail.condition.recent_diag_date) }}</b></div>
       <div class="raw-field"><span>측정값 반영일</span><b>{{ na(typeDetail.condition.measured_at) }}</b></div>
       <div class="raw-field"><span>사용연수</span><b>{{ na(typeDetail.score_detail.operation_year, { unit: "년" }) }}</b></div>
       <div class="raw-field"><span>경과연수 감점</span><b class="neg">{{ na(typeDetail.score_detail.age_minus, { digits: 1 }) }}</b></div>
-      <DiagnosisField field="max_load" label="최대부하">{{ na(typeDetail.condition.max_load) }}</DiagnosisField>
       <div class="raw-field"><span>회선별용량</span><b>{{ na(typeDetail.spec.cable_mva) }}</b></div>
+      <div class="raw-field"><span>안전공사최근진단일<DiagnosisChip group="condition" /></span><b>{{ na(typeDetail.condition.recent_diag_date) }}</b></div>
+      <DiagnosisField field="max_load" label="최대부하">{{ na(typeDetail.condition.max_load) }}</DiagnosisField>
       <div class="raw-field"><span>부하율</span><b>{{ na(typeDetail.score_detail.load_percent, { digits: 1, unit: "%" }) }}</b></div>
       <div class="raw-field"><span>부하율 감점</span><b class="neg">{{ na(typeDetail.score_detail.load_minus, { digits: 1 }) }}</b></div>
       <DiagnosisField field="max_temp" label="최고온도">{{ na(typeDetail.condition.max_temp, { unit: "℃" }) }}</DiagnosisField>
