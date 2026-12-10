@@ -7,6 +7,8 @@ import { DIAGNOSIS_HISTORY } from "../../utils/diagnosisHistoryContext";
 const props = defineProps<{ field: string; label: string; neg?: boolean }>();
 const ctx = inject(DIAGNOSIS_HISTORY, null);
 const clickable = computed(() => !!ctx && (ctx.groupOf(props.field)?.entries.length ?? 0) > 0);
+// 최근 진단에 이 항목이 없어 이전 진단 값으로 계산한 경우 그 진단일(Stage 30)
+const carriedFrom = computed(() => ctx?.groupOf(props.field)?.carried?.[props.field] ?? null);
 const active = computed(() => {
   if (!ctx || !clickable.value) return false;
   const g = ctx.groupOf(props.field);
@@ -16,7 +18,7 @@ const active = computed(() => {
 
 <template>
   <button v-if="clickable" type="button" class="raw-field diag-field" :class="{ active }" @click="ctx?.select(props.field)">
-    <span>{{ label }}</span><b :class="{ neg }"><slot /></b>
+    <span>{{ label }}</span><b :class="{ neg }"><slot /><small v-if="carriedFrom" class="carried" :title="`최근 진단에 이 항목이 없어 ${carriedFrom} 진단 값으로 계산`">({{ carriedFrom }} 값)</small></b>
   </button>
   <div v-else class="raw-field"><span>{{ label }}</span><b :class="{ neg }"><slot /></b></div>
 </template>
@@ -34,6 +36,12 @@ const active = computed(() => {
   text-align: left;
   border-radius: 4px;
   cursor: pointer;
+}
+.carried {
+  margin-left: 4px;
+  font-size: 10px;
+  font-weight: 400;
+  color: #8891a0;
 }
 .diag-field:hover {
   background: #f4f5f7;

@@ -91,7 +91,7 @@ async def test_row_errors_and_file_errors(session_factory, tmp_path):
         assert reasons[0] == (2, "등록되지 않은 설비(이력 파일로는 설비를 만들지 않음)")
         assert reasons[1] == (3, "N/A 불가(설비·진단일)")
         assert reasons[2][0] == 5 and "4행과 같은 설비·같은 진단일 중복" in reasons[2][1]
-        assert reasons[3] == (6, "int 형식이 아님")
+        assert reasons[3] == (6, "float 형식이 아님")  # DGA 가스는 소수 입력(2026-12-10)
 
         missing = await history_file_service.import_history_text(session, "factory_code\ttransformer_name\tdga_diag_time\n", "EF1", "dga")
         assert missing.file_errors and missing.file_errors[0].startswith("필수 컬럼 없음: dga_h2")
@@ -134,10 +134,12 @@ async def test_export_round_trip_and_missing_value_warning(session_factory, tmp_
         again = await history_file_service.import_history_text(session, text, "EF1", "dga", dry_run=True)
         assert again.ok and again.unchanged_rows == 2 and again.equipment_count == 0
 
-        blank = await history_file_service.import_history_text(
-            session, _text("H1\tTRH\t2025-11-01\t0\t0\t0\t0\t0\t0\tN/A\t4000"), "EF1", "dga", dry_run=True)
-        assert blank.ok and blank.na_values == {"dga_co": 1}
-        assert len(blank.warnings) == 1 and blank.warnings[0].startswith("DGA(유중가스 분석) 최근 진단에 빈 값 1대")
+        # 빈 항목(N/A·빈 칸)은 그 항목 값이 있는 이전 진단으로 채워 계산 — 경고가 아니라 안내(Stage 30)
+        for cell in ("N/A", ""):
+            blank = await history_file_service.import_history_text(
+                session, _text(f"H1\tTRH\t2025-11-01\t0\t0\t0\t0\t0\t0\t{cell}\t4000"), "EF1", "dga", dry_run=True)
+            assert blank.ok and blank.na_values == {"dga_co": 1} and blank.warnings == []
+            assert any("이전 진단 값으로 계산" in n and "2024-11-01" in n for n in blank.history_notes)
 
 
 # ------------------------------------------------------------------ 관리자 API

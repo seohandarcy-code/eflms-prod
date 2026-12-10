@@ -46,11 +46,15 @@ describe("diagnosisChart", () => {
     expect(g.marks[2].y!).toBeLessThan(g.limits[1].y); // 350이 300 선보다 위
   });
 
-  it("값 없음(N/A)은 점을 그리지 않고 선을 끊는다", () => {
+  it("값 없는 진단일은 그 항목 그래프에서 빼고 앞뒤 점을 잇는다(Stage 30)", () => {
     const g = buildTrend(entries, tabsOf(charts, "x")[1], 520, 240);
-    expect(g.marks[2].y).toBeNull();
-    expect(g.marks[2].text).toBe("N/A");
+    expect(g.marks.map((m) => m.label)).toEqual(["2023.11", "2024.11"]);
+    expect(g.marks.every((m) => m.y !== null)).toBe(true);
+    expect(g.marks[0].x).toBe(g.plot.left);
+    expect(g.marks[1].x).toBe(g.plot.right);
     expect(g.segments).toEqual([`${g.marks[0].x},${g.marks[0].y} ${g.marks[1].x},${g.marks[1].y}`]);
+    // 감점 탭은 모든 진단일
+    expect(buildTrend(entries, tabsOf(charts, "x")[3], 520, 240).marks).toHaveLength(3);
   });
 
   it("글자 탭은 감점 대상 값을 표시, 감점 탭은 0에서 아래로 막대", () => {
@@ -95,8 +99,8 @@ describe("diagnosisChart", () => {
     const byKey = Object.fromEntries(t.rows.map((r) => [r.key, r.cells.map((c) => [c.text, c.bad])]));
     expect(byKey.sf6_h2o).toEqual([["52.44", false], ["58.27", false], ["350", true]]);
     expect(byKey.sf6_leak).toEqual([["없음", false], ["없음", false], ["있음", true]]);
-    expect(byKey.sf6_so2).toEqual([["N/A", false], ["N/A", false], ["N/A", false]]); // 값 없는 칸
-    expect(byKey.sf6_purity[2]).toEqual(["N/A", false]);
+    expect(byKey.sf6_so2).toEqual([["—", false], ["—", false], ["—", false]]); // 값 없는 칸
+    expect(byKey.sf6_purity[2]).toEqual(["—", false]);
     expect(byKey.__score).toEqual([["0.0", false], ["0.0", false], ["-27.0", true]]);
   });
 

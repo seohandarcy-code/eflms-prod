@@ -301,7 +301,7 @@ async def test_import_accepts_blank_laying_end_joint_and_decimal_max_load(sessio
         ("tl_num", -1, "미만"),
         ("max_temp", -60.0, "미만"),                 # 온도가속계수 계산이 넘치지 않게
         ("max_load", -0.5, "미만"),
-        ("max_load", "", "빈 값"),                    # 빈칸 허용은 포설·종단 네 칸만
+        ("cable_mva", "", "빈 값"),                   # 빈칸은 포설·종단 네 칸과 진단 묶음 값 칸만(Stage 30 — max_load 등은 그날 진단 없음)
         ("emerge_resp", "", "허용값 아님"),
         ("tl_name", "", "빈 값"),
     ],

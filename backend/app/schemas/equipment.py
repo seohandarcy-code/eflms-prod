@@ -150,6 +150,7 @@ class DiagnosisGroup(BaseModel):
     columns: list[DiagnosisColumn]
     entries: list[DiagnosisEntry]
     charts: list[DiagnosisChart] = []
+    carried: dict[str, str] = {}  # 현재값 중 이전 진단에서 채운 항목 → 그 진단일(YYYY-MM-DD, Stage 30)
 
 
 class EquipmentDetail(BaseModel):

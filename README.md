@@ -58,8 +58,11 @@ copy .env.example .env
 .venv\Scripts\python -m app.db.import_history --ef-code EF1 --group dga --file "..\real_data\DGA이력.dat"
 .venv\Scripts\python -m app.db.export_history --ef-code EF1 --group dga --out "..\real_data\DGA이력_내려받기.dat"
 ```
+- 변압기 파일(Stage 31, 2026-12-10): 비상대응시간 `emerge_response_1s`는 등급 A~G(옛 가능/불가는 오류), 새 칸 교체비용 `rep_cost`(A~E)·교체시간 `rep_time`(A~D)이 있어야 받는다. 운영 DB는 `alembic upgrade head` 뒤 `python -m app.db.recalculate --ef-code EF1`(옛 비상대응시간 값은 지워져 다음 파일로 채운다). 같은 날 덧붙임: DGA 가스·Furan·권선최고온도는 소수 가능, 고밀도절연지 `high_insul_adt`는 KP/TKP/HDC(옛 적용/미적용은 오류).
+- 빈 진단 항목(Stage 30, 2026-12-10): 진단 값 칸(DGA 가스·Furan·SF6·케이블 진단 항목 등)은 비워 두거나 N/A로 둘 수 있다 = 그 진단일엔 그 항목 진단 없음. 점수는 그 항목 값이 있는 가장 최근 진단 값으로 계산하고(Furan은 5종이 다 있는 최근 진단 전체), 이력 그래프는 값이 있는 날짜만 그린다. 자세한 규칙은 `docs/DATA_DICTIONARY.md` "빈 진단 항목".
 - 진단 이력 파일(Stage 24-2): 헤더는 `factory_code` · 설비명 · 묶음 진단일 · 묶음 값(설비 파일과 같은 컬럼 이름 — 설비 파일에서 열만 잘라도 됨). 같은 설비·진단일은 갱신, 새 진단일은 추가(지우기·교체 없음). 등록되지 않은 설비는 행 오류. 그 묶음 최근 진단이 바뀐 설비만 점수가 다시 계산되고, 옛 진단은 이력에만 들어간다. 관리자 화면 데이터 입력의 대상 "진단 이력 · 묶음"으로도 넣고 내려받는다. 자세한 규칙은 `docs/DATA_DICTIONARY.md` "진단 이력 전용 파일".
 - 케이블 파일(Stage 27, 2026-12-08): 새 칸 `load_break_num`(GIS부하차단동작횟수)·`pd_alarm_num`(부분방전알람횟수)·`pd_event_num`(부분방전이벤트횟수)이 있어야 받는다(값을 모르면 `N/A` = 감점 0). 운영 DB는 `alembic upgrade head` 뒤 `python -m app.db.recalculate --ef-code EF3`.
+- GIS 파일(Stage 29, 2026-12-10): 조작방식 `op_type` 칸은 없어졌다(계산에 안 쓰던 정보 칸). 운영 DB는 `alembic upgrade head`만 하면 된다(점수 재계산 불필요). 옛 파일에 이 칸이 남아 있으면 오류 없이 "미등록 컬럼"으로 표시된다.
 - 배터리 참고표(Stage 15): 헤더는 방전이력 `disch_date factory_code volt_change disch_index`(전압변동은 % 숫자, 11.6% → `11.6`), 온도감소계수 `year gamma_y`. `--replace` 없이 넣으면 같은 행(방전이력은 사업장+일자, 온도감소계수는 year)은 갱신·새 행은 추가, `--check`는 검증만. 참고표를 넣거나 바꾸면 배터리 점수가 자동으로 다시 계산된다. 비우려면 `python -m app.db.reset_reference --ef-code EF7 --table discharge_history|temp_decay_coef|all`(빈 표는 0으로 계산 — 경고 표시). 설비 리셋은 참고표를 지우지 않는다.
 - `--check`가 실패하면 줄 번호·컬럼·사유가 나온다 — 파일을 고친 뒤 다시 점검. 실패한 파일은 한 건도 반영되지 않는다.
 - GIS 파일의 `cb_op_char_over`는 쓰지 않는 컬럼이라 "사용 안 하는 컬럼(무시)"으로 표시되고 저장되지 않는다(정상).
@@ -81,6 +84,29 @@ powershell -ExecutionPolicy Bypass -File .\scripts\start-dev.ps1
 **5) 데이터를 갱신할 때** — 새 파일로 3)을 다시(`--check` → `--replace`). 그 유형만 교체되고 다른 유형은 그대로이며, 서버를 다시 띄울 필요는 없다.
 
 `backend\.env`의 `AUTO_SEED_IF_EMPTY`는 false(기본값)로 둔다 — true면 비어 있는 유형에 mock이 섞인다.
+
+**6) (선택) 진단 이력 목업 넣기** — 진단 이력 화면(여러 해 이력 표·그래프)을 확인하고 싶을 때. 개발 PC DB에 넣어 둔 목업 이력과 같은 파일이다(2026-12-09 기준, 개발 DB와 대조해 "변경 없음" 확인).
+
+| 묶음 | 파일(`backend\sample_data\`) | 내용 |
+|---|---|---|
+| EF1 변압기 DGA·Furan·절연내력·산가도·수분 | `ef1\sample_history_<묶음>.dat` (`dga`·`furan`·`dielectric`·`acid`·`moisture`) | 125대 × 2021~2025년 11-01(Furan은 가동 1년 미만인 해를 빼고 설비별 실제 진단일도 섞여 2026년까지), DGA 등 열화 5대·Furan 열화 3대 |
+| EF2 GIS SF6 | `ef2\mock_history_sf6_2021_2025.dat` | 30대 × 2021~2025년 11-01, 2025년 열화 4대 |
+| EF3 초고압케이블 안전공사 진단 | `ef3\mock_history_condition_2022_2025.dat` | 30대 × 2022-03-10·2023-02-14·2024-01-22·2025-01-08(옛 진단만 — 최근 진단 2026-01-01은 설비 파일 값 그대로 둠), 부하차단 횟수가 오르내리는 설비 2대·부분방전 이벤트 1대 |
+
+```powershell
+# backend 폴더에서 — 설비 파일(3단계)을 먼저 넣은 뒤. 묶음마다 --check로 점검 → 반영
+.venv\Scripts\python -m app.db.import_history --ef-code EF1 --group dga --file sample_data\ef1\sample_history_dga.dat --check
+.venv\Scripts\python -m app.db.import_history --ef-code EF1 --group dga --file sample_data\ef1\sample_history_dga.dat
+# EF1 나머지 묶음도 같은 식: furan · dielectric · acid · moisture (파일 이름 sample_history_<묶음>.dat)
+.venv\Scripts\python -m app.db.import_history --ef-code EF2 --group sf6 --file sample_data\ef2\mock_history_sf6_2021_2025.dat --check
+.venv\Scripts\python -m app.db.import_history --ef-code EF2 --group sf6 --file sample_data\ef2\mock_history_sf6_2021_2025.dat
+.venv\Scripts\python -m app.db.import_history --ef-code EF3 --group condition --file sample_data\ef3\mock_history_condition_2022_2025.dat --check
+.venv\Scripts\python -m app.db.import_history --ef-code EF3 --group condition --file sample_data\ef3\mock_history_condition_2022_2025.dat
+```
+- **같은 설비가 먼저 등록돼 있어야 한다.** 이 파일들은 개발 PC DB의 설비(변압기 125대, GIS 30대, 케이블 30대 — 사업장 H1·H2·K1·P1, 예: 케이블 `H1 htl11`)를 기준으로 만들었다. 다른 설비 파일(예: `sample_valid.dat`로 만든 연습 DB)에 넣으면 "등록되지 않은 설비" 행 오류가 나고 `--check`에서 걸러진다(실패하면 한 건도 반영되지 않음).
+- 진단 이력 파일은 지우지 않고 더하기만 한다 — 같은 설비·진단일은 갱신, 새 진단일은 추가. 넣은 진단일이 그 설비의 가장 최근 진단이 되면 현재값·점수도 그 값으로 바뀐다. EF1·EF2 파일은 가장 최근 진단까지 들어 있어 개발 DB와 같은 점수가 되고, EF3 파일은 옛 진단만 있어 현재값·점수는 바뀌지 않는다.
+- 잘못 넣었으면 관리자 화면 "변경 이력"에서 그 반영 건을 되돌린다(종류 `history_import`).
+- 실데이터만 쓸 PC라면 넣지 않는다. 개발 PC의 DB를 통째로 옮기면 이 이력도 이미 들어 있다(아래 절).
 
 ## 다른 PC로 옮겨서 기존 DB 이어 쓰기 (SQLite, Windows)
 

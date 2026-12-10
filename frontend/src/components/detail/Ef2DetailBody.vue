@@ -22,7 +22,6 @@ defineProps<{ typeDetail: Ef2TypeDetail }>();
           <div class="raw-field"><span>차단기 고장확률 감점</span><b class="neg">{{ na(typeDetail.score_detail.cb_stat_minus, { digits: 1 }) }}</b></div>
           <div class="raw-field"><span>절연물 상태점수</span><b>{{ na(typeDetail.score_detail.insul_stat, { digits: 4 }) }}</b></div>
           <div class="raw-field"><span>절연물 고장확률 감점</span><b class="neg">{{ na(typeDetail.score_detail.insul_stat_minus, { digits: 1 }) }}</b></div>
-          <div class="raw-field"><span>조작방식</span><b>{{ na(typeDetail.operation.op_type) }}</b></div>
         </div>
       </div>
 

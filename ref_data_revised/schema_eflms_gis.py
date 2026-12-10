@@ -104,12 +104,13 @@ INPUT_COLUMNS = [
         "dtype": "int",
         "generator": lambda: random.choice([154000]),
     },
-    {
-        "name": "op_type",
-        "label": "조작방식",
-        "dtype": "str",
-        "generator": lambda: random.choice(['공압식']),
-    },
+    # 조작방식 op_type — 2026-12-10 삭제(Stage 29, 실파일에서 빠짐, 계산에 쓰지 않던 정보 칸)
+    # {
+    #     "name": "op_type",
+    #     "label": "조작방식",
+    #     "dtype": "str",
+    #     "generator": lambda: random.choice(['공압식']),
+    # },
     # {
     #     "name": "cb_op_num",
     #     "label": "차단기동작횟수",

@@ -60,11 +60,11 @@ function clampWidth(value: number): number {
 
 const color = computed(() => (detail.value ? statusColor(detail.value.status) : "#8891a0"));
 
-// 헤더 부제 — 유형마다 대표 사양이 다르다(EF1 정격용량, EF2 조작방식, EF3 굵기·회선별용량, EF4 설비명·설치위치, EF5~EF7 라인·제작사 모델명·정격용량). 본문은 detail/Ef*DetailBody.vue (Stage 8-5).
+// 헤더 부제 — 유형마다 대표 사양이 다르다(EF1 정격용량, EF2 차단기조작방식 등급, EF3 굵기·회선별용량, EF4 설비명·설치위치, EF5~EF7 라인·제작사 모델명·정격용량). 본문은 detail/Ef*DetailBody.vue (Stage 8-5).
 const typeSubtitle = computed(() => {
   const typeDetail = detail.value?.type_detail;
   if (typeDetail?.ef_code === "EF1") return `ONAN ${na(typeDetail.spec.onan_val, { unit: "MVA" })}`;
-  if (typeDetail?.ef_code === "EF2") return `조작방식 ${na(typeDetail.operation.op_type)}`;
+  if (typeDetail?.ef_code === "EF2") return `차단기조작방식 ${na(typeDetail.design.cb_op_type)}`;
   if (typeDetail?.ef_code === "EF3") return `${na(typeDetail.spec.cable_sq, { unit: "sq" })} × ${na(typeDetail.spec.cable_per_phase)} · ${na(typeDetail.spec.cable_mva, { unit: "MVA" })}`;
   if (typeDetail?.ef_code === "EF4") return `${na(typeDetail.spec.eqp_id_name)} · ${na(typeDetail.spec.eqp_building)} ${na(typeDetail.spec.eqp_floor)} · ${na(typeDetail.spec.eqp_disting)}`;
   if (typeDetail?.ef_code === "EF5") return `${na(typeDetail.spec.line_no)} · ${na(typeDetail.spec.manufacturer)} ${na(typeDetail.spec.model_name)} · ${na(typeDetail.spec.capa)}`;

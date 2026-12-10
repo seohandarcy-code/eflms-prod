@@ -29,14 +29,14 @@ class DgaReading(Base):
 
     equipment_id: Mapped[int] = mapped_column(ForeignKey("equipment.equipment_id"), primary_key=True)
     diag_time: Mapped[date | None] = mapped_column(Date)
-    dga_h2: Mapped[int | None] = mapped_column(Integer)
+    dga_h2: Mapped[float | None] = mapped_column(Float)
     dga_c2h2: Mapped[float | None] = mapped_column(Float)
-    dga_c2h4: Mapped[int | None] = mapped_column(Integer)
-    dga_c2h6: Mapped[int | None] = mapped_column(Integer)
-    dga_ch4: Mapped[int | None] = mapped_column(Integer)
-    dga_c3h8: Mapped[int | None] = mapped_column(Integer)
-    dga_co: Mapped[int | None] = mapped_column(Integer)
-    dga_co2: Mapped[int | None] = mapped_column(Integer)
+    dga_c2h4: Mapped[float | None] = mapped_column(Float)
+    dga_c2h6: Mapped[float | None] = mapped_column(Float)
+    dga_ch4: Mapped[float | None] = mapped_column(Float)
+    dga_c3h8: Mapped[float | None] = mapped_column(Float)
+    dga_co: Mapped[float | None] = mapped_column(Float)
+    dga_co2: Mapped[float | None] = mapped_column(Float)
 
 
 class FuranReading(Base):
@@ -44,11 +44,11 @@ class FuranReading(Base):
 
     equipment_id: Mapped[int] = mapped_column(ForeignKey("equipment.equipment_id"), primary_key=True)
     diag_time: Mapped[date | None] = mapped_column(Date)
-    furan_5h2f: Mapped[int | None] = mapped_column(Integer)
+    furan_5h2f: Mapped[float | None] = mapped_column(Float)
     furan_2fol: Mapped[float | None] = mapped_column(Float)
-    furan_2fal: Mapped[int | None] = mapped_column(Integer)
-    furan_2acf: Mapped[int | None] = mapped_column(Integer)
-    furan_5m2f: Mapped[int | None] = mapped_column(Integer)
+    furan_2fal: Mapped[float | None] = mapped_column(Float)
+    furan_2acf: Mapped[float | None] = mapped_column(Float)
+    furan_5m2f: Mapped[float | None] = mapped_column(Float)
 
 
 class DielectricTest(Base):
@@ -78,7 +78,7 @@ class LoadCondition(Base):
     equipment_id: Mapped[int] = mapped_column(ForeignKey("equipment.equipment_id"), primary_key=True)
     measured_at: Mapped[date] = mapped_column(Date)
     load_percent: Mapped[float | None] = mapped_column(Float)
-    coil_max_temp: Mapped[int | None] = mapped_column(Integer)
+    coil_max_temp: Mapped[float | None] = mapped_column(Float)
 
 
 class PeriodicInspection(Base):
@@ -101,7 +101,9 @@ class DesignAttribute(Base):
     updated_at: Mapped[date] = mapped_column(Date)
     fire_vul_type: Mapped[str | None] = mapped_column(String(20))
     fire_spread_loc: Mapped[str | None] = mapped_column(String(20))
-    emerge_response_1s: Mapped[str | None] = mapped_column(String(20))
+    emerge_response_1s: Mapped[str | None] = mapped_column(String(20))  # 등급 A~G(2026-12-10)
+    rep_cost: Mapped[str | None] = mapped_column(String(10))  # 교체비용 등급 A~E(2026-12-10)
+    rep_time: Mapped[str | None] = mapped_column(String(10))  # 교체시간 등급 A~D(2026-12-10)
     redundancy: Mapped[str | None] = mapped_column(String(20))
     ato: Mapped[str | None] = mapped_column(String(20))
     online_og_chk: Mapped[str | None] = mapped_column(String(20))

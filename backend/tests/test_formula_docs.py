@@ -33,7 +33,7 @@ def test_verify_catches_comparison_default_and_chain_errors():
         by_field["load_minus"]["bands"][0]["op"] = "gt"           # 81 '이상'을 '초과'로
         by_field["part_discharge_minus"]["default"] = 0           # 양호 외 값은 −20인데 0이라고
         by_field["acid_measure_minus"]["bands"][1]["value"] = 0.3  # 산가도 값 → 판정 → 감점 기준 틀림
-        by_field["rep_time_minus"]["bands"][0]["minus"] = -10     # 1차전압 → 교체비용 → 감점 틀림
+        by_field["rep_time_minus"]["table"][0]["minus"] = -10     # 교체시간 등급 감점 틀림(2026-12-10 등급 입력)
     problems = _mutated_problems(ef1_transformer, mutate)
     for field in ("load_minus", "part_discharge_minus", "acid_measure_minus", "rep_time_minus"):
         assert field in problems, problems

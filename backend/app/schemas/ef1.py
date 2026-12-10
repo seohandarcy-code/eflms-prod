@@ -16,24 +16,24 @@ class TransformerSpecOut(BaseModel):
 class DgaReadingOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     diag_time: date | None
-    dga_h2: int | None
+    dga_h2: float | None
     dga_c2h2: float | None
-    dga_c2h4: int | None
-    dga_c2h6: int | None
-    dga_ch4: int | None
-    dga_c3h8: int | None
-    dga_co: int | None
-    dga_co2: int | None
+    dga_c2h4: float | None
+    dga_c2h6: float | None
+    dga_ch4: float | None
+    dga_c3h8: float | None
+    dga_co: float | None
+    dga_co2: float | None
 
 
 class FuranReadingOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     diag_time: date | None
-    furan_5h2f: int | None
+    furan_5h2f: float | None
     furan_2fol: float | None
-    furan_2fal: int | None
-    furan_2acf: int | None
-    furan_5m2f: int | None
+    furan_2fal: float | None
+    furan_2acf: float | None
+    furan_5m2f: float | None
 
 
 class DielectricTestOut(BaseModel):
@@ -56,7 +56,7 @@ class LoadConditionOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     measured_at: date
     load_percent: float | None
-    coil_max_temp: int | None
+    coil_max_temp: float | None
 
 
 class PeriodicInspectionOut(BaseModel):
@@ -76,6 +76,8 @@ class DesignAttributeOut(BaseModel):
     fire_vul_type: str | None
     fire_spread_loc: str | None
     emerge_response_1s: str | None
+    rep_cost: str | None
+    rep_time: str | None
     redundancy: str | None
     ato: str | None
     online_og_chk: str | None
@@ -126,9 +128,7 @@ class TransformerScoreDetailOut(BaseModel):
     fire_minus: float
     fire_spread_minus: float
     emerge_response_minus: float
-    rep_cost: float
     rep_cost_minus: float
-    rep_time: int
     rep_time_minus: float
     redundancy_minus: float
     ato_minus: float

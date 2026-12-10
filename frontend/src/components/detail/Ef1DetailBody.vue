@@ -127,11 +127,11 @@ defineProps<{ typeDetail: Ef1TypeDetail }>();
             <div class="raw-field"><span>화재취약성 감점</span><b class="neg">{{ na(typeDetail.score_detail.fire_minus, { digits: 1 }) }}</b></div>
             <div class="raw-field"><span>화재확산장소</span><b>{{ na(typeDetail.design.fire_spread_loc) }}</b></div>
             <div class="raw-field"><span>화재확산 감점</span><b class="neg">{{ na(typeDetail.score_detail.fire_spread_minus, { digits: 1 }) }}</b></div>
-            <div class="raw-field"><span>비상대응</span><b>{{ na(typeDetail.design.emerge_response_1s) }}</b></div>
+            <div class="raw-field"><span>비상대응시간 등급</span><b>{{ na(typeDetail.design.emerge_response_1s) }}</b></div>
             <div class="raw-field"><span>비상대응 감점</span><b class="neg">{{ na(typeDetail.score_detail.emerge_response_minus, { digits: 1 }) }}</b></div>
-            <div class="raw-field"><span>교체비용</span><b>{{ na(typeDetail.score_detail.rep_cost) }}</b></div>
+            <div class="raw-field"><span>교체비용 등급</span><b>{{ na(typeDetail.design.rep_cost) }}</b></div>
             <div class="raw-field"><span>교체비용 감점</span><b class="neg">{{ na(typeDetail.score_detail.rep_cost_minus, { digits: 1 }) }}</b></div>
-            <div class="raw-field"><span>교체기간</span><b>{{ na(typeDetail.score_detail.rep_time) }}</b></div>
+            <div class="raw-field"><span>교체시간 등급</span><b>{{ na(typeDetail.design.rep_time) }}</b></div>
             <div class="raw-field"><span>교체기간 감점</span><b class="neg">{{ na(typeDetail.score_detail.rep_time_minus, { digits: 1 }) }}</b></div>
           </div>
         </div>
@@ -153,7 +153,7 @@ defineProps<{ typeDetail: Ef1TypeDetail }>();
             <div class="raw-field"><span>알람요소 감점</span><b class="neg">{{ na(typeDetail.score_detail.alarm_minus, { digits: 1 }) }}</b></div>
             <div class="raw-field"><span>절연1단계상승</span><b>{{ na(typeDetail.design.insul_1st_lvup) }}</b></div>
             <div class="raw-field"><span>권선 감점</span><b class="neg">{{ na(typeDetail.score_detail.winding_minus, { digits: 1 }) }}</b></div>
-            <div class="raw-field"><span>고밀도절연지</span><b>{{ na(typeDetail.design.high_insul_adt) }}</b></div>
+            <div class="raw-field"><span>고밀도절연지 종류</span><b>{{ na(typeDetail.design.high_insul_adt) }}</b></div>
             <div class="raw-field"><span>수명향상 감점</span><b class="neg">{{ na(typeDetail.score_detail.prod_life_minus, { digits: 1 }) }}</b></div>
             <div class="raw-field"><span>이중절연</span><b>{{ na(typeDetail.design.double_insul) }}</b></div>
             <div class="raw-field"><span>접속부 감점</span><b class="neg">{{ na(typeDetail.score_detail.connect_part_minus, { digits: 1 }) }}</b></div>

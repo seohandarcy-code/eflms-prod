@@ -20,6 +20,8 @@
   `cb_op_num` 입력·감점 삭제(옛 파일에 있으면 `IGNORED_COLUMNS`로 건너뜀), 옥외부싱 자외선코로나진단
   `bush_cor_diag`(전기적), 차단기조작방식 `cb_op_type`·O-Ring 재질강화 `oring_str`(DOF) 추가, 화재확산
   A -6/B -3/C 0(전에는 B 0), `leak_str` 이름 "연간누기음강화". 이 날부터 대조 기준은 ref_data_revised다.
+- **조작방식 `op_type` 삭제(2026-12-10, Stage 29, 사용자 결정)** — 계산에 쓰지 않던 정보 칸이 실파일에서 빠져 입력·DB·화면에서
+  모두 없앴다(`IGNORED_COLUMNS`에 넣지 않음 — 옛 파일에 있으면 미등록 컬럼). 점수 영향 없음. 계산에 쓰는 조작방식은 `cb_op_type`.
 - dtype "string" → "str" 통일
 - 임포트 허용값(choices/min/max/required) 추가 — 오류값이 계산에 조용히 0점으로 섞이는 것을 막는다.
   mock 생성기는 원본의 좁혀둔 범위를 그대로 쓰고, 생성값도 이 검증을 통과한다.
@@ -100,8 +102,6 @@ INPUT_COLUMNS = [
     # 누설전류 감점 기준이 154kV/345kV만 정의돼 있어 그 외 전압은 받지 않는다(2026-10-16 결정).
     {"name": "voltage", "label": "전압", "dtype": "int", "choices": [154000, 345000],
      "generator": lambda: random.choice([154000])},
-    {"name": "op_type", "label": "조작방식", "dtype": "str", "required": True,
-     "generator": lambda: random.choice(["공압식"])},
     {"name": "operation_start_time", "label": "가동년월", "dtype": "date",
      "generator": lambda: date(1999, 10, 1) + timedelta(days=random.randint(0, 7300))},
     {"name": "rated_trip_count", "label": "정격 차단 동작 횟수", "dtype": "int", "min": 0,
@@ -430,7 +430,6 @@ async def ingest_domain(row: dict, equipment_id: int, session: AsyncSession) -> 
         GisOperation(
             equipment_id=equipment_id,
             measured_at=row["today"],
-            op_type=row["op_type"],
             rated_trip_count=row["rated_trip_count"],
             cum_trip_current=row["cum_trip_current"],
             load_percent=row["load_percent"],
@@ -649,7 +648,7 @@ DIAGNOSIS_GROUPS = [
 _DOMAIN_MODELS = (GisOperation, GisDiagnosis, GisSf6Reading, GisConsequenceAttribute, GisDesignAttribute, GisScoreDetail)
 # 입력 컬럼 이름 = 테이블 컬럼 이름인 항목(원본 → DB 그대로 저장)
 _SAME_NAME_INPUTS = {
-    GisOperation: ("op_type", "rated_trip_count", "cum_trip_current", "load_percent", "leakage_curr"),
+    GisOperation: ("rated_trip_count", "cum_trip_current", "load_percent", "leakage_curr"),
     GisDiagnosis: ("part_dischar_pat", "elec_room_max_temp", "bush_cor_diag"),
     GisSf6Reading: ("sf6_so2", "sf6_leak", "sf6_h2o", "sf6_purity"),
     GisConsequenceAttribute: ("in_vol", "capa_times_load", "fire_spread", "env_loc", "emerge_resp_pat", "rep_cost", "rep_time"),

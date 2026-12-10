@@ -24,8 +24,13 @@ tests/test_diagnosis_history.py가 기준선 바로 위·아래 값을 계산기
   여러 줄이면 "그 줄엔 그 진단이 없음"으로 보고 건너뛴다(이력에 넣지 않음 — 값이 적혀 있으면 안내만, 임포트 history_notes).
   그 묶음의 현재값은 다른 줄·DB 이력의 가장 최근 진단. 한 줄에 진단일이 하나도 없으면 행 오류(어느 진단인지 모름).
 - 묶음 진단일 조합(N/A 자리 포함)이 같은 두 줄은 같은 설비 중복으로 거부(지금처럼), 같은 묶음·진단일인데 값이 다른 줄도 행 오류.
-- 점수에 쓰는 진단에 빈 칸이 있으면 임포트 경고(missing_value_warnings, 2026-12-08) — 계산은 공통 N/A 규칙 그대로
-  (그 칸을 읽는 판정은 감점 0, EF1 DGA는 있는 가스로 판정). 묶음의 `missing_note`(선택)가 경고 끝 설명.
+- 빈 진단 항목(2026-12-10, Stage 30 사용자 결정): 묶음 값 칸의 빈 칸·N/A는 "그 진단일엔 그 항목 진단 없음"(이력에 null).
+  계산은 묶음의 가장 최근 진단을 쓰되, 그날 값이 없는 항목은 **그 항목 값이 있는 가장 최근 진단**의 값으로 채운다
+  (`resolve`, 출처 날짜는 `carried` — 상세 화면 원본 데이터 옆 표시·임포트 안내). 어느 진단에도 값이 없는 항목만 공통 N/A
+  규칙(감점 0). 진단일을 계산에 쓰는 묶음(EF1 Furan 연평균)은 `"fallback": "group"` — 항목을 섞지 않고 값이 모두 있는 가장 최근
+  진단 전체를 쓴다(없으면 가장 최근 진단 그대로). 진단일은 있는데 값이 모두 빈 묶음은 이력에 넣지 않는다.
+  유형 입력 테이블에는 채운 값이 저장되므로 점수 갱신·5개년 예측·상세는 같은 값으로 계산한다. 내려받기·행 편집은
+  이력의 원래 값(빈 항목은 N/A)을 보여 줘서, 다시 넣어도 이전 값이 그 날짜 측정값으로 바뀌지 않는다(`raw_current`).
 
 유형 입력 테이블(예: gis_sf6_reading)은 그대로 "현재값"이다 — 계산·화면·점수 갱신 코드는 바뀌지 않는다.
 이 기능 전에 저장된 값은 diagnosis_history에 없으므로, 현재값을 "그 진단일의 이력 1건"으로 함께 보고 다음 반영 때 적는다.
@@ -50,6 +55,11 @@ Entries = dict[str, dict[date, dict[str, Any]]]
 
 def groups(module) -> list[dict]:
     return list(getattr(module, "DIAGNOSIS_GROUPS", ()) or ())
+
+
+def value_fields(module) -> set[str]:
+    """진단 묶음 값 칸(진단일 제외) — 빈 칸을 받는 칸."""
+    return {f for g in groups(module) for f in g["fields"]}
 
 
 def _dtypes(module) -> dict[str, str]:
@@ -110,12 +120,14 @@ def latest_line(module, numbered_rows: list[tuple[int, dict]]) -> tuple[int, dic
 
 
 def file_entries(module, numbered_rows: list[tuple[int, dict]]) -> Entries:
+    """파일 줄 → 묶음별 이력. 진단일은 있는데 그 묶음 값이 모두 비어 있으면 그 진단은 없는 것으로 본다(Stage 30)."""
     out: Entries = {g["key"]: {} for g in groups(module)}
     for _, row in sorted(numbered_rows):
         for g in groups(module):
             d = row.get(g["date"])
-            if d is not None:
-                out[g["key"]][d] = {f: row.get(f) for f in g["fields"]}
+            values = {f: row.get(f) for f in g["fields"]}
+            if d is not None and any(v is not None for v in values.values()):
+                out[g["key"]][d] = values
     return out
 
 
@@ -125,19 +137,80 @@ def merge(base: Entries, newer: Entries) -> Entries:
     return {k: {**base.get(k, {}), **newer.get(k, {})} for k in keys}
 
 
+def resolve(group: dict, by_date: dict[date, dict], upto: date | None = None) -> tuple[date, dict, dict[str, date]] | None:
+    """계산에 쓸 묶음 진단 — (진단일, 값, 이전 진단에서 채운 항목 → 그 진단일). upto가 있으면 그날까지의 이력만 본다.
+
+    항목별(기본): 가장 최근 진단의 값, 빈 항목은 그 항목 값이 있는 가장 최근 진단에서 채운다(Stage 30).
+    묶음 전체(`fallback: "group"`, EF1 Furan): 값이 모두 있는 가장 최근 진단 그대로(없으면 가장 최근 진단)."""
+    dates = sorted((d for d in by_date if upto is None or d <= upto), reverse=True)
+    if not dates:
+        return None
+    fields = group["fields"]
+    if group.get("fallback") == "group":
+        full = next((d for d in dates if all(by_date[d].get(f) is not None for f in fields)), dates[0])
+        return full, dict(by_date[full]), {}
+    latest = dates[0]
+    values = dict(by_date[latest])
+    carried: dict[str, date] = {}
+    for f in fields:
+        if values.get(f) is not None:
+            continue
+        older = next((d for d in dates[1:] if by_date[d].get(f) is not None), None)
+        if older is not None:
+            values[f] = by_date[older][f]
+            carried[f] = older
+    return latest, values, carried
+
+
 def apply_latest(module, row: dict, entries: Entries, multi: bool = False) -> dict:
-    """묶음마다 가장 최근 진단 값으로 바꾼 입력 행. 한 줄 입력에서 진단일이 N/A인 묶음은 줄 값을 그대로 둔다.
-    여러 줄 입력(multi)이면 대표 줄에 그 묶음 진단일이 없어도 다른 줄·DB 이력의 가장 최근 진단을 쓴다(2026-12-08)."""
+    """묶음마다 계산에 쓸 진단(`resolve`)으로 바꾼 입력 행. 한 줄 입력에서 진단일이 N/A인 묶음은 줄 값을 그대로 둔다.
+    여러 줄 입력(multi)이면 대표 줄에 그 묶음 진단일이 없어도 다른 줄·DB 이력의 진단을 쓴다(2026-12-08)."""
     out = dict(row)
     for g in groups(module):
         if row.get(g["date"]) is None and not multi:
             continue
-        by_date = entries.get(g["key"]) or {}
-        if not by_date:
+        picked = resolve(g, entries.get(g["key"]) or {})
+        if picked is None:
             continue
-        latest = max(by_date)
-        out[g["date"]] = latest
-        out.update(by_date[latest])
+        d, values, _ = picked
+        out[g["date"]] = d
+        out.update(values)
+    return out
+
+
+def carried_fields(module, entries: Entries) -> dict[str, dict[str, date]]:
+    """묶음별로 이전 진단에서 채운 항목 → 그 진단일(없는 묶음은 뺀다)."""
+    out = {}
+    for g in groups(module):
+        picked = resolve(g, entries.get(g["key"]) or {})
+        if picked and picked[2]:
+            out[g["key"]] = picked[2]
+    return out
+
+
+def carried_notes(module, name: str, entries: Entries, only: str | None = None) -> list[str]:
+    """임포트 안내 — "설비 — 묶음: 항목은 이전 진단(날짜) 값으로 계산"."""
+    labels = {c["name"]: c.get("label", c["name"]) for c in module.INPUT_COLUMNS}
+    out = []
+    for g in groups(module):
+        if only is not None and g["key"] != only:
+            continue
+        carried = carried_fields(module, entries).get(g["key"])
+        if carried:
+            parts = ", ".join(f"{labels.get(f, f)} {d.isoformat()}" for f, d in carried.items())
+            out.append(f"{name} — {g['label']}: 최근 진단에 없는 항목은 이전 진단 값으로 계산({parts})")
+    return out
+
+
+def raw_current(module, row: dict, entries: Entries) -> dict:
+    """내려받기·행 편집용 — 계산에 쓰는 진단일의 원래 이력 값(빈 항목은 None)으로 바꾼 행.
+    입력 테이블에는 이전 진단에서 채운 값이 들어 있어, 그대로 내보내면 다시 넣을 때 그 값이 그날 측정값이 된다."""
+    out = dict(row)
+    for g in groups(module):
+        d = row.get(g["date"])
+        raw = (entries.get(g["key"]) or {}).get(d)
+        if d is not None and raw is not None:
+            out.update({f: raw.get(f) for f in g["fields"]})
     return out
 
 
@@ -156,7 +229,8 @@ def ignored_values(module, numbered_rows: list[tuple[int, dict]]) -> list[tuple[
 
 
 def missing_value_warnings(module, rows: list[dict], shown: int = 10) -> list[str]:
-    """점수에 쓰는 진단(진단일 있음)에 빈 칸이 있는 설비 — 묶음마다 경고 한 줄(설비 shown대까지 이름, 나머지는 '외 N대')."""
+    """점수에 쓰는 진단(진단일 있음)에 빈 칸이 있는 설비 — 묶음마다 경고 한 줄(설비 shown대까지 이름, 나머지는 '외 N대').
+    rows는 이전 진단으로 채운 뒤의 행이라, 여기 남는 빈 칸은 어느 진단에도 값이 없는 항목이다(Stage 30)."""
     out = []
     for g in groups(module):
         hits = []
@@ -171,7 +245,7 @@ def missing_value_warnings(module, rows: list[dict], shown: int = 10) -> list[st
             continue
         listed = ", ".join(hits[:shown]) + (f" 외 {len(hits) - shown}대" if len(hits) > shown else "")
         note = g.get("missing_note") or "그 칸을 읽는 판정은 하지 않음(감점 0)"
-        out.append(f"{g['label']} 최근 진단에 빈 값 {len(hits)}대 — {listed}. {note}")
+        out.append(f"{g['label']} 최근 진단에 빈 값 {len(hits)}대(이전 진단에도 값 없음) — {listed}. {note}")
     return out
 
 
@@ -264,20 +338,26 @@ async def detail(session: AsyncSession, module, equipment_id: int) -> list[dict]
     out = []
     for g in groups(module):
         items = []
-        for d in sorted(entries[g["key"]], reverse=True):
-            values = entries[g["key"]][d]
-            calc = module.calculate({**row, **values, g["date"]: d}, as_of=as_of, **options)
+        by_date = entries[g["key"]]
+        for d in sorted(by_date, reverse=True):
+            values = by_date[d]
+            # 그날 진단의 감점 — 그날까지의 이력으로 빈 항목을 채워 계산한다(점수 계산과 같은 규칙, Stage 30)
+            used_date, used, _ = resolve(g, by_date, upto=d)
+            calc = module.calculate({**row, **used, g["date"]: used_date}, as_of=as_of, **options)
             items.append({
                 "diag_date": d,
                 "values": {k: _jsonable(v) for k, v in values.items()},
                 "score": calc.get(g["score_field"]),
-                "current": d == row.get(g["date"]) and all(row.get(k) == v for k, v in values.items()),
+                "current": d == row.get(g["date"]) and all(v is None or row.get(k) == v for k, v in values.items()),
             })
+        picked = resolve(g, by_date)
         out.append({
             "key": g["key"], "label": g["label"], "date_label": labels.get(g["date"], g["date"]),
             "score_label": g["score_label"],
             "columns": [{"name": f, "label": labels.get(f, f), "dtype": dtypes.get(f) or "str"} for f in g["fields"]],
             "entries": items,
+            # 원본 데이터(현재값) 중 이전 진단에서 채운 항목 → 그 진단일
+            "carried": {f: d.isoformat() for f, d in (picked[2] if picked else {}).items()},
             "charts": [
                 {
                     "field": f, "label": labels.get(f, f),

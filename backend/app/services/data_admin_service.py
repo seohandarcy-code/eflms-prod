@@ -312,6 +312,10 @@ async def _equipment_table(session: AsyncSession, ef_code: str) -> tuple[list[st
         if loaded is None:
             continue
         input_row, _as_of = loaded
+        if diagnosis_history.groups(module):
+            # 이전 진단에서 채운 값이 아니라 그 진단일의 원래 값(빈 항목 N/A)으로 — 다시 넣어도 그날 측정값이 바뀌지 않게(Stage 30)
+            entries = await diagnosis_history.stored_entries(session, module, eq_id, input_row)
+            input_row = diagnosis_history.raw_current(module, input_row, entries)
         cells = [_format_cell(input_row.get(name)) for name in input_names]
         own_extras = extras.get(eq_id, {})
         # 미등록 컬럼은 원래 값(문자열) 그대로 — 그 설비에 없던 칸은 빈 값

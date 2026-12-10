@@ -18,7 +18,6 @@ class GisOperation(Base):
 
     equipment_id: Mapped[int] = mapped_column(ForeignKey("equipment.equipment_id"), primary_key=True)
     measured_at: Mapped[date] = mapped_column(Date)
-    op_type: Mapped[str | None] = mapped_column(String(20))
     rated_trip_count: Mapped[int | None] = mapped_column(Integer)
     cum_trip_current: Mapped[float | None] = mapped_column(Float)
     load_percent: Mapped[float | None] = mapped_column(Float)

@@ -12,7 +12,8 @@
 규칙
 - 같은 설비·같은 진단일이 이미 있으면 그 값을 바꾸고(갱신), 없으면 더한다(추가). 지우기·교체는 없다(다음 후보).
 - 등록되지 않은 설비, 진단일 N/A·빈 칸, 파일 안 같은 설비·진단일 두 줄은 행 오류 — 이력 파일로 설비를 만들지 않는다.
-- 값 칸은 N/A 가능(그 칸을 읽는 판정은 감점 0) — 점수에 쓰는 진단이면 빈 값 경고(diagnosis_history.missing_value_warnings).
+- 값 칸은 빈 칸·N/A 가능 = 그날 그 항목 진단 없음(Stage 30) — 계산은 그 항목 값이 있는 이전 진단으로 채운다(diagnosis_history.resolve,
+  안내 history_notes). 어느 진단에도 없으면 빈 값 경고(missing_value_warnings). 값이 모두 빈 줄은 진단이 없는 것으로 보고 건너뛴다.
 - 합친 이력에서 그 묶음의 가장 최근 진단이 바뀐 설비만 입력 테이블 현재값을 바꾸고 점수를 다시 계산한다(오늘 기준).
   옛 진단만 더해지면 이력에만 들어가고 점수·진단 데이터 반영일은 그대로. 현재값을 바꿀 때도 그 묶음 값이 없는
   입력 테이블의 반영일은 그대로 둔다.
@@ -146,6 +147,10 @@ def _parse(text: str, module, group: dict, result: HistoryImportResult) -> list[
             col = cols.get(h)
             if col is None:
                 continue
+            if h in group["fields"] and raw.strip() == "":  # 빈 칸 = 그날 그 항목 진단 없음(Stage 30)
+                row[h] = None
+                result.na_values[h] = result.na_values.get(h, 0) + 1
+                continue
             if is_na_token(raw):
                 if h in required:
                     result.row_errors.append(RowError(line, h, raw, "N/A 불가(설비·진단일)"))
@@ -259,13 +264,17 @@ async def import_history_text(
         current_row, _as_of = loaded
         stored = await diagnosis_history.stored_entries(session, module, eq.equipment_id, current_row)
         before_group = dict(stored.get(group_key, {}))
-        file_group = {row[date_col]: {f: row.get(f) for f in group["fields"]} for _, row in items}
+        file_group = {row[date_col]: {f: row.get(f) for f in group["fields"]} for _, row in items
+                      if any(row.get(f) is not None for f in group["fields"])}  # 값이 모두 빈 줄 = 진단 없음
         merged = diagnosis_history.merge(stored, {group_key: file_group})
-        latest = max(merged[group_key])
+        picked = diagnosis_history.resolve(group, merged[group_key])
+        latest = picked[0] if picked else None  # 점수에 쓰는 진단일(값이 모두 빈 줄만 있고 이력도 없으면 None)
         changed_lines = []
         for line, row in items:
             d = row[date_col]
-            if d not in before_group:
+            if d not in file_group:  # 값이 모두 빈 줄 — 넣을 것이 없다
+                action = ACTION_SAME
+            elif d not in before_group:
                 action = ACTION_INSERT
             elif before_group[d] != file_group[d]:
                 action = ACTION_UPDATE
@@ -298,6 +307,7 @@ async def import_history_text(
         span = dates[0].isoformat() if len(dates) == 1 else f"{dates[0].isoformat()}~{dates[-1].isoformat()}"
         tail = f" → 점수에 쓰는 진단일 {latest.isoformat()}(점수 다시 계산)" if values_changed else " — 점수에 쓰는 진단은 그대로(이력에만)"
         result.history_notes.append(f"{key[0]} / {key[1]} — {group['label']} 파일 {len(dates)}건(진단일 {span}){tail}")
+        result.history_notes += diagnosis_history.carried_notes(module, f"{key[0]} / {key[1]}", merged, only=group_key)
     result.row_errors.sort(key=lambda e: e.row_number)
     if result.row_errors:
         return result

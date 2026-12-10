@@ -8,7 +8,6 @@ from pydantic import BaseModel, ConfigDict
 class GisOperationOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     measured_at: date
-    op_type: str | None
     rated_trip_count: int | None
     cum_trip_current: float | None
     load_percent: float | None

@@ -49,9 +49,7 @@ function makeScoreDetail(overrides: Partial<ScoreDetail> = {}): ScoreDetail {
     fire_minus: 0,
     fire_spread_minus: 0,
     emerge_response_minus: 0,
-    rep_cost: 1,
     rep_cost_minus: 0,
-    rep_time: 3,
     rep_time_minus: 0,
     redundancy_minus: 0,
     ato_minus: 0,
@@ -131,6 +129,17 @@ describe("getEvidence", () => {
     expect(getEvidence("dga_minus", detail)).toBe("절연유 식물유 · TCG 240ppm · 판정 이상");
     (detail.type_detail as unknown as { spec: { oil_type: string | null } }).spec.oil_type = null;
     expect(getEvidence("dga_minus", detail)).toBe("절연유 N/A(광유 기준) · TCG 240ppm · 판정 이상");
+  });
+
+  it("describes EF1 COF grades — 비상대응시간·교체비용·교체시간 등급(2026-12-10)", () => {
+    const detail = {
+      type_detail: { ef_code: "EF1", design: { emerge_response_1s: "B", rep_cost: "C", rep_time: null }, score_detail: {} },
+    } as unknown as EquipmentDetail;
+    expect(getEvidence("emerge_response_minus", detail)).toBe("비상대응시간 등급 B");
+    expect(getEvidence("rep_cost_minus", detail)).toBe("교체비용 등급 C");
+    expect(getEvidence("rep_time_minus", detail)).toBe("교체시간 등급 N/A");
+    (detail.type_detail as unknown as { design: Record<string, string> }).design.high_insul_adt = "TKP";
+    expect(getEvidence("prod_life_minus", detail)).toBe("고밀도 절연지 TKP");
   });
 
   it("describes EF2 SF6 deductions from the GIS detail", () => {

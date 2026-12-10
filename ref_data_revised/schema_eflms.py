@@ -158,7 +158,7 @@ INPUT_COLUMNS = [
     {
         "name": "dga_h2",
         "label": "dga_h2",
-        "dtype": "int",
+        "dtype": "float",
         "generator": lambda: random.choice([0]),
         # "generator": lambda: random.randint(0, 200),
     },
@@ -172,42 +172,42 @@ INPUT_COLUMNS = [
     {
         "name": "dga_c2h4",
         "label": "dga_c2h4",
-        "dtype": "int",
+        "dtype": "float",
         # "generator": lambda: random.choice(["0", "37.5", "43.75","100"]),
         "generator": lambda: random.randint(0, 99),
     },
     {
         "name": "dga_c2h6",
         "label": "dga_c2h6",
-        "dtype": "int",
+        "dtype": "float",
         "generator": lambda: random.choice([0,288,394]),
         # "generator": lambda: random.randint(0, 200),
     },
     {
         "name": "dga_ch4",
         "label": "dga_ch4",
-        "dtype": "int",
+        "dtype": "float",
         # "generator": lambda: random.choice(["0", "37.5", "43.75","100"]),
         "generator": lambda: random.randint(0, 100),
     },
     {
         "name": "dga_c3h8",
         "label": "dga_c3h8",
-        "dtype": "int",
+        "dtype": "float",
         # "generator": lambda: random.choice(["0", "37.5", "43.75","100"]),
         "generator": lambda: random.randint(0, 100),
     },
     {
         "name": "dga_co",
         "label": "dga_co",
-        "dtype": "int",
+        "dtype": "float",
         # "generator": lambda: random.choice(["0", "37.5", "43.75","100"]),
         "generator": lambda: random.randint(50, 650),
     },
     {
         "name": "dga_co2",
         "label": "dga_co2",
-        "dtype": "int",
+        "dtype": "float",
         # "generator": lambda: random.choice(["0", "37.5", "43.75","100"]),
         "generator": lambda: random.randint(500, 3000),
     },
@@ -242,7 +242,7 @@ INPUT_COLUMNS = [
     {
         "name": "coil_max_temp",
         "label": "권선최고온도",
-        "dtype": "int",
+        "dtype": "float",
         # "generator": lambda: random.choice(["0", "37.5", "43.75","100"]),
         "generator": lambda: random.randint(40, 60),
     },
@@ -337,7 +337,7 @@ INPUT_COLUMNS = [
     {
         "name": "furan_5H2F",
         "label": "furan_5h2f",
-        "dtype": "int",
+        "dtype": "float",
         "generator": lambda: random.choice([0]),
         # "generator": lambda: random.randint(0, 200),
     },
@@ -351,21 +351,21 @@ INPUT_COLUMNS = [
     {
         "name": "furan_2FAL",
         "label": "furan_2FAL",
-        "dtype": "int",
+        "dtype": "float",
         # "generator": lambda: random.choice(["0", "37.5", "43.75","100"]),
         "generator": lambda: random.randint(0, 20),
     },
     {
         "name": "furan_2ACF",
         "label": "furan_2acf",
-        "dtype": "int",
+        "dtype": "float",
         "generator": lambda: random.choice([0]),
         # "generator": lambda: random.randint(0, 200),
     },
     {
         "name": "furan_5M2F",
         "label": "furan_5m2f",
-        "dtype": "int",
+        "dtype": "float",
         "generator": lambda: random.choice([0]),
         # "generator": lambda: random.randint(0, 200),
     },
@@ -422,11 +422,29 @@ INPUT_COLUMNS = [
         "dtype": "str",
         "generator": lambda: random.choice(["옥내","옥외"]),
     },
+    # {
+    #     "name": "emerge_response_1s",
+    #     "label": "비상대응시간",
+    #     "dtype": "str",
+    #     "generator": lambda: random.choice(["가능","불가"]),
+    # },
     {
         "name": "emerge_response_1s",
         "label": "비상대응시간",
         "dtype": "str",
-        "generator": lambda: random.choice(["가능","불가"]),
+        "generator": lambda: random.choice(["G"]),
+    },
+    {
+        "name": "rep_cost",
+        "label": "교체비용",
+        "dtype": "str",
+        "generator": lambda: random.choice(["B","C"]),
+    },
+    {
+        "name": "rep_time",
+        "label": "교체시간",
+        "dtype": "str",
+        "generator": lambda: random.choice(["A"]),
     },
     {
         "name": "redundancy",
@@ -474,7 +492,7 @@ INPUT_COLUMNS = [
         "name": "high_insul_adt",
         "label": "고밀도절연지",
         "dtype": "str",
-        "generator": _gen_applied,
+        "generator": lambda: random.choice(["TKP"]),
     },
     {
         "name": "double_insul",
@@ -813,41 +831,69 @@ def fire_spread_minus_cal(row):
     if row["fire_spread_loc"] == '미설치': return -4
     return 0
 
-def emerge_response_minus_cal(row):
-    if row["emerge_response_1s"] == '불가': return -6
-    return 0
+# def emerge_response_minus_cal(row):
+#     if row["emerge_response_1s"] == '불가': return -6
+#     return 0
 
-def rep_cost_cal(row):
-    s = row["1st_voltage"]
-    if s > 154000: return 30
-    if s > 22900: return 20
-    if s > 11000: return 8
-    if s > 6600: return 1.5
-    return 1
+def emerge_response_minus_cal(row):
+    s = row["emerge_response_1s"]
+    if s == 'A': return -6
+    if s == 'B': return -5
+    if s == 'C': return -4
+    if s == 'D': return -3
+    if s == 'E': return -2
+    if s == 'F': return -1
+    if s == 'G': return 0
+    return 0
 
 def rep_cost_minus_cal(row):
     s = row["rep_cost"]
-    if s > 50: return -8
-    if s > 20: return -6
-    if s > 10: return -4
-    if s > 5: return -2
+    if s == 'A': return -8
+    if s == 'B': return -6
+    if s == 'C': return -4
+    if s == 'D': return -2
+    if s == 'E': return 0
     return 0
-
-def rep_time_cal(row):
-    s = row["1st_voltage"]
-    if s > 154000: return 10
-    if s > 22900: return 8
-    if s > 11000: return 6
-    if s > 6600: return 3
-    return 3
 
 def rep_time_minus_cal(row):
-    s = row["rep_cost"]
-    if s > 12: return -8
-    if s > 6: return -6
-    if s > 3: return -4
-    if s > 1: return -2
+    s = row["rep_time"]
+    if s == 'A': return -6
+    if s == 'B': return -4
+    if s == 'C': return -2
+    if s == 'D': return 0
     return 0
+
+# def rep_cost_cal(row):
+#     s = row["1st_voltage"]
+#     if s > 154000: return 30
+#     if s > 22900: return 20
+#     if s > 11000: return 8
+#     if s > 6600: return 1.5
+#     return 1
+
+# def rep_cost_minus_cal(row):
+#     s = row["rep_cost"]
+#     if s > 50: return -8
+#     if s > 20: return -6
+#     if s > 10: return -4
+#     if s > 5: return -2
+#     return 0
+
+# def rep_time_cal(row):
+#     s = row["1st_voltage"]
+#     if s > 154000: return 10
+#     if s > 22900: return 8
+#     if s > 11000: return 6
+#     if s > 6600: return 3
+#     return 3
+
+# def rep_time_minus_cal(row):
+#     s = row["rep_cost"]
+#     if s > 12: return -8
+#     if s > 6: return -6
+#     if s > 3: return -4
+#     if s > 1: return -2
+#     return 0
 
 def cof_minus_cal(row):
     return (
@@ -893,8 +939,15 @@ def winding_minus_cal(row):
     if row["insul_1st_lvup"] == '미적용': return -16
     return 0
 
+# def prod_life_minus_cal(row):
+#     if row["high_insul_adt"] == '미적용': return -6
+#     return 0
+
 def prod_life_minus_cal(row):
-    if row["high_insul_adt"] == '미적용': return -6
+    s = row["high_insul_adt"]
+    if s == 'KP': return -12
+    if s == 'TKP': return -6
+    if s == 'HDC': return 0
     return 0
 
 def connect_part_minus_cal(row):
@@ -1203,15 +1256,15 @@ CALCULATED_COLUMNS = [
         # progress_rate(위에서 계산됨)를 참조하는 예시
         "formula": emerge_response_minus_cal,
     },
+    # {
+    #     "name": "rep_cost",
+    #     "label": "교체비용",
+    #     "dtype": "int",
+    #     # 엑셀 수식 예시: =IF(진행률=100,"완료",IF(상태="보류","보류","진행중"))
+    #     # progress_rate(위에서 계산됨)를 참조하는 예시
+    #     "formula": rep_cost_cal,
+    # },
     {
-        "name": "rep_cost",
-        "label": "교체비용",
-        "dtype": "int",
-        # 엑셀 수식 예시: =IF(진행률=100,"완료",IF(상태="보류","보류","진행중"))
-        # progress_rate(위에서 계산됨)를 참조하는 예시
-        "formula": rep_cost_cal,
-    },
-        {
         "name": "rep_cost_minus",
         "label": "교체비용_감점",
         "dtype": "float",
@@ -1219,15 +1272,15 @@ CALCULATED_COLUMNS = [
         # progress_rate(위에서 계산됨)를 참조하는 예시
         "formula": rep_cost_minus_cal,
     },
-        {
-        "name": "rep_time",
-        "label": "교체기간",
-        "dtype": "int",
-        # 엑셀 수식 예시: =IF(진행률=100,"완료",IF(상태="보류","보류","진행중"))
-        # progress_rate(위에서 계산됨)를 참조하는 예시
-        "formula": rep_time_cal,
-    },
-        {
+    # {
+    #     "name": "rep_time",
+    #     "label": "교체기간",
+    #     "dtype": "int",
+    #     # 엑셀 수식 예시: =IF(진행률=100,"완료",IF(상태="보류","보류","진행중"))
+    #     # progress_rate(위에서 계산됨)를 참조하는 예시
+    #     "formula": rep_time_cal,
+    # },
+    {
         "name": "rep_time_minus",
         "label": "교체기간_감점",
         "dtype": "float",

@@ -67,7 +67,7 @@ def _ref_calculate(ref, row):
 def _base_row(**overrides):
     """감점이 하나도 없는 기준 입력(오늘 가동 = 경과연수 0, 수분 ≤150, 전부 최상 등급) + 덮어쓸 값."""
     row = {
-        "factory_code": "H1", "EF_code": "EF2", "gis_name": "cb1", "voltage": 154000, "op_type": "공압식",
+        "factory_code": "H1", "EF_code": "EF2", "gis_name": "cb1", "voltage": 154000,
         "operation_start_time": date.today(),
         "rated_trip_count": 0, "cum_trip_current": 0, "load_percent": 0.0,
         "leakage_curr": 0.0, "bush_cor_diag": "C", "part_dischar_pat": "N", "sf6_diag_time": date(2024, 11, 1), "sf6_so2": 0.0,
@@ -469,5 +469,47 @@ def test_gis_logic_revision_migration_round_trip(tmp_path, monkeypatch):
 
         command.upgrade(cfg, "head")
         assert "cb_op_num" not in columns("gis_operation")
+    finally:
+        get_settings.cache_clear()
+
+
+def test_op_type_removed_everywhere():
+    """조작방식 op_type 삭제(2026-12-10, Stage 29) — 입력·DB 모델·관리자 양식 어디에도 없다. 옛 파일 건너뛰기 대상도 아니다."""
+    from app.db.models import GisOperation
+    from app.services.data_admin_service import template
+
+    assert "op_type" not in [c["name"] for c in ef2_gis.INPUT_COLUMNS]
+    assert "op_type" not in GisOperation.__table__.columns
+    assert "op_type" not in ef2_gis.IGNORED_COLUMNS
+    assert "op_type" not in [c["name"] for c in template("EF2", None)["columns"]]
+
+
+def test_drop_op_type_migration_round_trip(tmp_path, monkeypatch):
+    db_path = tmp_path / "gis_op_type.db"
+    monkeypatch.setenv("DATABASE_URL", f"sqlite+aiosqlite:///{db_path.as_posix()}")
+    get_settings.cache_clear()
+
+    def columns():
+        with sqlite3.connect(db_path) as conn:
+            return {r[1] for r in conn.execute("PRAGMA table_info(gis_operation)")}
+
+    try:
+        cfg = Config()
+        cfg.set_main_option("script_location", str(BACKEND_DIR / "alembic"))
+        command.upgrade(cfg, "d9e3b7f1a5c2")  # op_type이 있던 마지막 버전
+        with sqlite3.connect(db_path) as conn:
+            conn.execute(
+                "INSERT INTO gis_operation (equipment_id, measured_at, op_type, rated_trip_count, cum_trip_current,"
+                " load_percent, leakage_curr) VALUES (1, '2026-12-01', '공압식', 1, 1.0, 1.0, 0.0)"
+            )
+        command.upgrade(cfg, "head")
+        assert "op_type" not in columns()
+        with sqlite3.connect(db_path) as conn:  # 다른 값은 그대로
+            assert conn.execute("SELECT rated_trip_count, cum_trip_current FROM gis_operation").fetchall() == [(1, 1.0)]
+        command.downgrade(cfg, "d9e3b7f1a5c2")  # 칸은 값 없이(N/A) 되살아난다
+        with sqlite3.connect(db_path) as conn:
+            assert conn.execute("SELECT op_type FROM gis_operation").fetchall() == [(None,)]
+        command.upgrade(cfg, "head")
+        assert "op_type" not in columns()
     finally:
         get_settings.cache_clear()

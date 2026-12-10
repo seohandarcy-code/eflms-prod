@@ -254,6 +254,8 @@ async def import_file(
 
     # 1) 전체 행 검증 먼저 — 하나라도 오류가 있으면 DB에 아무것도 반영하지 않는다.
     has_groups = bool(diagnosis_history.groups(module))
+    # 진단 묶음 값 칸의 빈 칸은 N/A와 같이 "그 진단일엔 그 항목 없음"(Stage 30) — 계산은 이전 진단 값으로 채운다
+    group_fields = diagnosis_history.value_fields(module)
     parsed_rows: list[tuple[int, dict]] = []
     extras_per_row: list[dict[str, str]] = []
     first_row_of: dict[tuple, int] = {}  # (factory_code, 설비명) -> 처음 나온 줄 번호
@@ -278,6 +280,10 @@ async def import_file(
             if col is None:
                 if raw_value.strip():
                     extras[h.strip()] = raw_value.strip()
+                continue
+            if col["name"] in group_fields and raw_value.strip() == "":
+                row[col["name"]] = None
+                result.na_values[col["name"]] = result.na_values.get(col["name"], 0) + 1
                 continue
             if is_na_token(raw_value):
                 if col["name"] in NOT_NULLABLE_COLUMNS or col["name"] == module.NAME_FIELD:
@@ -423,6 +429,7 @@ async def _collapse_diagnosis_rows(session, module, parsed_rows, extras_per_row,
         extras.append(extras_by_line[line])
         lines_of[line] = sorted(i for i, _ in items)
         entries_of[line] = merged
+        result.history_notes += diagnosis_history.carried_notes(module, f"{factory} / {name}", merged)
         for at, g, filled in diagnosis_history.ignored_values(module, items):
             result.history_notes.append(
                 f"{factory} / {name} — {at}행 {g['label']}: 진단일이 N/A라 이 줄의 값({', '.join(filled)})은 이력에 넣지 않음"

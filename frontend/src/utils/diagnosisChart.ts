@@ -109,7 +109,8 @@ function dateLabel(d: string): string {
   return d.slice(0, 7).replace("-", ".");
 }
 
-/** entries는 API 순서(최근 진단일부터) 그대로 받아 시간순으로 그린다. */
+/** entries는 API 순서(최근 진단일부터) 그대로 받아 시간순으로 그린다.
+ * 항목 탭은 그 항목 값이 있는 진단일만 그린다(Stage 30 — 빈 항목은 자리도 두지 않고 앞뒤 점을 잇는다). 감점 탭은 모든 진단일. */
 export function buildTrend(
   entries: DiagnosisEntry[],
   tab: TrendTab,
@@ -118,7 +119,12 @@ export function buildTrend(
 ): TrendGeometry {
   const plot = { left: 44, right: width - 56, top: 26, bottom: height - 26 };
   const dateY = height - 8;
-  const rows = [...entries].sort((a, b) => a.diag_date.localeCompare(b.diag_date));
+  const hasValue = (e: DiagnosisEntry) => {
+    if (tab.key === "__score" || !tab.field) return true;
+    const raw = e.values[tab.field];
+    return raw !== null && raw !== undefined;
+  };
+  const rows = [...entries].filter(hasValue).sort((a, b) => a.diag_date.localeCompare(b.diag_date));
   const n = rows.length;
   const xAt = (i: number) => (n <= 1 ? (plot.left + plot.right) / 2 : plot.left + ((plot.right - plot.left) * i) / (n - 1));
 
@@ -245,7 +251,7 @@ export function isBadValue(chart: DiagnosisChart | undefined, value: unknown): b
 function cellText(value: unknown): string {
   if (typeof value === "number") return fmtNumber(value);
   if (typeof value === "string") return value === "" ? "(빈칸)" : value;
-  return "N/A";
+  return "—"; // 그날 그 항목 진단 없음(Stage 30)
 }
 
 export function buildHistoryTable(group: DiagnosisGroup): HistoryTable {

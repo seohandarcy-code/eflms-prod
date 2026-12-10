@@ -119,16 +119,16 @@ INPUT_COLUMNS = [
     {"name": "dga_diag_time", "label": "DGA진단일", "dtype": "date", "generator": lambda: date(2020, 6, 1)},
     # 목업 가스 값(2026-12-08): TCG 판정이 생겨 원본 목업 범위(C₂H₆ 288·394 등)로는 대부분 TCG 200 이상이라 낮췄다 —
     # 대부분 TCG 100 미만(정상 쪽). 원본 생성기는 ref_data_revised/schema_eflms.py 그대로.
-    {"name": "dga_h2", "label": "dga_h2", "dtype": "int", "generator": lambda: random.randint(0, 40)},
+    {"name": "dga_h2", "label": "dga_h2", "dtype": "float", "generator": lambda: random.randint(0, 40)},
     {"name": "dga_c2h2", "label": "dga_c2h2", "dtype": "float", "generator": lambda: random.choice([0])},
-    {"name": "dga_c2h4", "label": "dga_c2h4", "dtype": "int", "generator": lambda: random.randint(0, 30)},
-    {"name": "dga_c2h6", "label": "dga_c2h6", "dtype": "int", "generator": lambda: random.randint(0, 30)},
-    {"name": "dga_ch4", "label": "dga_ch4", "dtype": "int", "generator": lambda: random.randint(0, 30)},
-    {"name": "dga_c3h8", "label": "dga_c3h8", "dtype": "int", "generator": lambda: random.randint(0, 20)},
-    {"name": "dga_co", "label": "dga_co", "dtype": "int", "generator": lambda: random.randint(50, 650)},
-    {"name": "dga_co2", "label": "dga_co2", "dtype": "int", "generator": lambda: random.randint(500, 3000)},
+    {"name": "dga_c2h4", "label": "dga_c2h4", "dtype": "float", "generator": lambda: random.randint(0, 30)},
+    {"name": "dga_c2h6", "label": "dga_c2h6", "dtype": "float", "generator": lambda: random.randint(0, 30)},
+    {"name": "dga_ch4", "label": "dga_ch4", "dtype": "float", "generator": lambda: random.randint(0, 30)},
+    {"name": "dga_c3h8", "label": "dga_c3h8", "dtype": "float", "generator": lambda: random.randint(0, 20)},
+    {"name": "dga_co", "label": "dga_co", "dtype": "float", "generator": lambda: random.randint(50, 650)},
+    {"name": "dga_co2", "label": "dga_co2", "dtype": "float", "generator": lambda: random.randint(500, 3000)},
     {"name": "load_percent", "label": "부하율", "dtype": "float", "generator": lambda: random.randint(0, 1000) / 10},
-    {"name": "coil_max_temp", "label": "권선최고온도", "dtype": "int", "generator": lambda: random.randint(40, 60)},
+    {"name": "coil_max_temp", "label": "권선최고온도", "dtype": "float", "generator": lambda: random.randint(40, 60)},
     # 절연내력·산가도·수분시험 진단일(2026-12-07) — 목업은 Furan처럼 가동년월과 오늘 사이(generate_input_row)
     {"name": "dielec_str_te_time", "label": "절연내력시험진단일", "dtype": "date", "generator": None},
     {"name": "dielec_str_te_avg", "label": "절연내력시험_평균값", "dtype": "float", "generator": lambda: random.randint(500, 1500) / 10},
@@ -138,11 +138,11 @@ INPUT_COLUMNS = [
     {"name": "moisture_rslt", "label": "수분시험결과", "dtype": "float", "generator": lambda: random.randint(150, 350) / 10},
     # 목업 진단일은 가동년월과 오늘 사이(2026-11-19 — 원본 목업은 2020-06-01 고정이라 가동일보다 빠른 진단일이 생겼다)
     {"name": "furan_diag_time", "label": "Furan진단일", "dtype": "date", "generator": None},
-    {"name": "furan_5H2F", "label": "furan_5h2f", "dtype": "int", "generator": lambda: random.choice([0])},
+    {"name": "furan_5H2F", "label": "furan_5h2f", "dtype": "float", "generator": lambda: random.choice([0])},
     {"name": "furan_2FOL", "label": "furan_2fol", "dtype": "float", "generator": lambda: random.choice([0])},
-    {"name": "furan_2FAL", "label": "furan_2FAL", "dtype": "int", "generator": lambda: random.randint(0, 20)},
-    {"name": "furan_2ACF", "label": "furan_2acf", "dtype": "int", "generator": lambda: random.choice([0])},
-    {"name": "furan_5M2F", "label": "furan_5m2f", "dtype": "int", "generator": lambda: random.choice([0])},
+    {"name": "furan_2FAL", "label": "furan_2FAL", "dtype": "float", "generator": lambda: random.randint(0, 20)},
+    {"name": "furan_2ACF", "label": "furan_2acf", "dtype": "float", "generator": lambda: random.choice([0])},
+    {"name": "furan_5M2F", "label": "furan_5m2f", "dtype": "float", "generator": lambda: random.choice([0])},
     {"name": "part_discharge_diag", "label": "부분방전_진단결과", "dtype": "str", "generator": lambda: random.choice(["양호", "이상"])},
     {"name": "oltc_96T_diag", "label": "96T_동작유무", "dtype": "str", "generator": lambda: random.choice(["정상", "이상"])},
     {"name": "oltc_rslt", "label": "탭절환회수", "dtype": "int", "generator": lambda: random.choice([0, 6000, 9000, 13000, 18000])},
@@ -151,7 +151,14 @@ INPUT_COLUMNS = [
     {"name": "noise_diag", "label": "이상소음발생여부", "dtype": "str", "generator": lambda: random.choice(["정상", "이상"])},
     {"name": "fire_vul_type", "label": "화재취약성타입", "dtype": "str", "generator": lambda: random.choice(["유입", "몰드"])},
     {"name": "fire_spread_loc", "label": "화재확산장소", "dtype": "str", "generator": lambda: random.choice(["옥내", "옥외"])},
-    {"name": "emerge_response_1s", "label": "비상대응시간", "dtype": "str", "generator": lambda: random.choice(["가능", "불가"])},
+    # COF 등급 입력(2026-12-10 개정, Stage 31): 비상대응시간 A~G(전에는 가능/불가), 교체비용 A~E·교체시간 A~D는 새 입력
+    # (전에는 1차전압으로 계산한 값). 허용값 밖(옛 가능/불가 포함)은 행 오류.
+    {"name": "emerge_response_1s", "label": "비상대응시간", "dtype": "str", "choices": ["A", "B", "C", "D", "E", "F", "G"],
+     "generator": lambda: random.choice(["G"])},
+    {"name": "rep_cost", "label": "교체비용", "dtype": "str", "choices": ["A", "B", "C", "D", "E"],
+     "generator": lambda: random.choice(["B", "C"])},
+    {"name": "rep_time", "label": "교체시간", "dtype": "str", "choices": ["A", "B", "C", "D"],
+     "generator": lambda: random.choice(["A"])},
     {"name": "redundancy", "label": "예비화", "dtype": "str", "generator": _gen_redundancy},
     {"name": "ato", "label": "계통자동전환", "dtype": "str", "generator": _gen_applied},
     {"name": "online_og_chk", "label": "온라인_유중가스", "dtype": "str", "generator": _gen_applied},
@@ -159,7 +166,9 @@ INPUT_COLUMNS = [
     {"name": "sec_num", "label": "보호요소수량", "dtype": "int", "generator": lambda: random.choice([4])},
     {"name": "alarm_num", "label": "알람요소수량", "dtype": "int", "generator": lambda: random.choice([5])},
     {"name": "insul_1st_lvup", "label": "절연1단계상승", "dtype": "str", "generator": _gen_applied},
-    {"name": "high_insul_adt", "label": "고밀도절연지", "dtype": "str", "generator": _gen_applied},
+    # 고밀도절연지 종류(2026-12-10 개정, Stage 31): KP −12 / TKP −6 / HDC 0(전에는 적용/미적용). 허용값 밖은 행 오류.
+    {"name": "high_insul_adt", "label": "고밀도절연지", "dtype": "str", "choices": ["KP", "TKP", "HDC"],
+     "generator": lambda: random.choice(["TKP"])},
     {"name": "double_insul", "label": "이중절연", "dtype": "str", "generator": _gen_applied},
     {"name": "55k_install", "label": "온도상승한도", "dtype": "str", "generator": _gen_applied},
     {"name": "sfra_test", "label": "sfra_시험", "dtype": "str", "generator": _gen_applied},
@@ -433,43 +442,16 @@ def fire_spread_minus_cal(row):
 
 
 def emerge_response_minus_cal(row):
-    return -6 if row["emerge_response_1s"] == '불가' else 0
-
-
-def rep_cost_cal(row):
-    s = row["1st_voltage"]
-    if s > 154000: return 30
-    if s > 22900: return 20
-    if s > 11000: return 8
-    if s > 6600: return 1.5
-    return 1
+    return {"A": -6, "B": -5, "C": -4, "D": -3, "E": -2, "F": -1, "G": 0}.get(row["emerge_response_1s"], 0)
 
 
 def rep_cost_minus_cal(row):
-    s = row["rep_cost"]
-    if s > 50: return -8
-    if s > 20: return -6
-    if s > 10: return -4
-    if s > 5: return -2
-    return 0
-
-
-def rep_time_cal(row):
-    s = row["1st_voltage"]
-    if s > 154000: return 10
-    if s > 22900: return 8
-    if s > 11000: return 6
-    if s > 6600: return 3
-    return 3
+    return {"A": -8, "B": -6, "C": -4, "D": -2, "E": 0}.get(row["rep_cost"], 0)
 
 
 def rep_time_minus_cal(row):
-    s = row["rep_cost"]
-    if s > 12: return -8
-    if s > 6: return -6
-    if s > 3: return -4
-    if s > 1: return -2
-    return 0
+    """교체시간 등급(2026-12-10 개정 — 원본은 교체비용 값을 읽던 오타를 고쳤다)."""
+    return {"A": -6, "B": -4, "C": -2, "D": 0}.get(row["rep_time"], 0)
 
 
 def cof_minus_cal(row):
@@ -519,7 +501,7 @@ def winding_minus_cal(row):
 
 
 def prod_life_minus_cal(row):
-    return -6 if row["high_insul_adt"] == '미적용' else 0
+    return {"KP": -12, "TKP": -6, "HDC": 0}.get(row["high_insul_adt"], 0)
 
 
 def connect_part_minus_cal(row):
@@ -588,9 +570,7 @@ CALCULATED_COLUMNS = [
     {"name": "fire_minus", "formula": fire_minus_cal},
     {"name": "fire_spread_minus", "formula": fire_spread_minus_cal},
     {"name": "emerge_response_minus", "formula": emerge_response_minus_cal},
-    {"name": "rep_cost", "formula": rep_cost_cal},
     {"name": "rep_cost_minus", "formula": rep_cost_minus_cal},
-    {"name": "rep_time", "formula": rep_time_cal},
     {"name": "rep_time_minus", "formula": rep_time_minus_cal},
     {"name": "cof_minus", "formula": cof_minus_cal},
     {"name": "cof", "formula": lambda row: 100 + row["cof_minus"]},
@@ -713,6 +693,8 @@ async def ingest_domain(row: dict, equipment_id: int, session: AsyncSession) -> 
             fire_vul_type=row["fire_vul_type"],
             fire_spread_loc=row["fire_spread_loc"],
             emerge_response_1s=row["emerge_response_1s"],
+            rep_cost=row["rep_cost"],
+            rep_time=row["rep_time"],
             redundancy=row["redundancy"],
             ato=row["ato"],
             online_og_chk=row["online_og_chk"],
@@ -770,9 +752,7 @@ async def ingest_scores(row: dict, equipment_id: int, session: AsyncSession) -> 
             fire_minus=row["fire_minus"],
             fire_spread_minus=row["fire_spread_minus"],
             emerge_response_minus=row["emerge_response_minus"],
-            rep_cost=row["rep_cost"],
             rep_cost_minus=row["rep_cost_minus"],
-            rep_time=row["rep_time"],
             rep_time_minus=row["rep_time_minus"],
             redundancy_minus=row["redundancy_minus"],
             ato_minus=row["ato_minus"],
@@ -869,7 +849,7 @@ _GRADE_CASES = (
 )
 _APPLIED = [
     ("ato_minus", "ato", -36), ("online_og_minus", "online_og_chk", -30), ("offline_safety_minus", "offline_safety_chk", -25),
-    ("winding_minus", "insul_1st_lvup", -16), ("prod_life_minus", "high_insul_adt", -6), ("connect_part_minus", "double_insul", -2),
+    ("winding_minus", "insul_1st_lvup", -16), ("connect_part_minus", "double_insul", -2),
     ("temp_inc_limit_minus", "55k_install", -9), ("test_reliability_minus", "sfra_test", -8), ("bushing_minus", "rip_install", -8),
     ("oltc2_minus", "vacuum_set", -8),
 ]
@@ -944,23 +924,16 @@ FORMULA_DOCS = [
     ),
     fd.mapping("fire_minus", "fire_vul_type", {"유입": -8, "몰드": 0}),
     fd.mapping("fire_spread_minus", "fire_spread_loc", {"옥외": -12, "미분리": -8, "미설치": -4, "옥내": 0}),
-    fd.mapping("emerge_response_minus", "emerge_response_1s", {"불가": -6, "가능": 0}),
-    fd.steps(
-        "rep_cost_minus", "1st_voltage", [(154000, -6), (22900, -4), (11000, -2)], var_label="1차전압", unit="V", inputs=["voltage"],
-        note="1차전압으로 교체비용 값(154kV 초과 30, 22.9kV 초과 20, 11kV 초과 8, 6.6kV 초과 1.5, 그 밖 1)을 정하고, "
-             "그 값으로 감점합니다(50 초과 −8, 20 초과 −6, 10 초과 −4, 5 초과 −2). 표는 나올 수 있는 결과를 전압 구간으로 정리한 것입니다.",
-    ),
-    fd.steps(
-        "rep_time_minus", "1st_voltage", [(22900, -8), (11000, -6), (6600, -2)], var_label="1차전압", unit="V", inputs=["voltage"],
-        note="원본 수식대로 교체기간 감점도 교체비용 값으로 판정합니다(12 초과 −8, 6 초과 −6, 3 초과 −4, 1 초과 −2). "
-             "교체기간 값(10·8·6·3년)은 계산되지만 감점에는 쓰이지 않습니다.",
-    ),
+    fd.mapping("emerge_response_minus", "emerge_response_1s", {"A": -6, "B": -5, "C": -4, "D": -3, "E": -2, "F": -1, "G": 0}),
+    fd.mapping("rep_cost_minus", "rep_cost", {"A": -8, "B": -6, "C": -4, "D": -2, "E": 0}),
+    fd.mapping("rep_time_minus", "rep_time", {"A": -6, "B": -4, "C": -2, "D": 0}),
     # DOF
     fd.mapping("redundancy_minus", "redundancy", {"N+N": 0, "N+1": -18, "N+0": -36}, default=-36),
     *(fd.mapping(field, var, {"미적용": minus, "적용": 0}) for field, var, minus in _APPLIED[:3]),
     fd.steps("sec_minus", "sec_num", [(3, 0), (2, -2)], op="ge", otherwise=-4, var_label="보호요소수량"),
     fd.steps("alarm_minus", "alarm_num", [(5, 0), (4, -1), (3, -2)], op="ge", otherwise=-3, var_label="알람요소수량"),
     *(fd.mapping(field, var, {"미적용": minus, "적용": 0}) for field, var, minus in _APPLIED[3:]),
+    fd.mapping("prod_life_minus", "high_insul_adt", {"KP": -12, "TKP": -6, "HDC": 0}),
 ]
 FORMULA_NOTES = [
     "등급표에 '정상'·'양호'로 적힌 항목은 그 밖의 어떤 표기든 감점 쪽(표의 감점 값)으로 계산합니다.",
@@ -1000,6 +973,8 @@ DIAGNOSIS_GROUPS = [
     {"key": "furan", "label": "Furan 분석", "date": "furan_diag_time",
      "fields": ["furan_5H2F", "furan_2FOL", "furan_2FAL", "furan_2ACF", "furan_5M2F"],
      "score_field": "furan_minus", "score_label": "Furan 감점",
+     # 연평균 = 합계 ÷ 진단 시점 사용년수라 성분마다 다른 진단일 값을 섞지 않는다 — 5종이 다 있는 가장 최근 진단 전체(Stage 30)
+     "fallback": "group",
      # Furan 감점은 5종 합계 ÷ 진단 시점 사용년수로 판정 — 칸마다 고정 기준선이 없어 추이만 그린다
      "charts": {"furan_2FAL": {}, "furan_5H2F": {}, "furan_2FOL": {}, "furan_2ACF": {}, "furan_5M2F": {}}},
     {"key": "dielectric", "label": "절연내력시험", "date": "dielec_str_te_time",
@@ -1068,7 +1043,7 @@ async def load_inputs(session: AsyncSession, equipment_id: int) -> tuple[dict, d
         **{
             k: getattr(design, k)
             for k in (
-                "fire_vul_type", "fire_spread_loc", "emerge_response_1s", "redundancy", "ato", "online_og_chk",
+                "fire_vul_type", "fire_spread_loc", "emerge_response_1s", "rep_cost", "rep_time", "redundancy", "ato", "online_og_chk",
                 "offline_safety_chk", "sec_num", "alarm_num", "insul_1st_lvup", "high_insul_adt", "double_insul",
                 "sfra_test", "rip_install", "vacuum_set",
             )

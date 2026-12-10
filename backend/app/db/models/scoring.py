@@ -65,9 +65,7 @@ class TransformerScoreDetail(Base):
     fire_minus: Mapped[float] = mapped_column(Float)
     fire_spread_minus: Mapped[float] = mapped_column(Float)
     emerge_response_minus: Mapped[float] = mapped_column(Float)
-    rep_cost: Mapped[float] = mapped_column(Float)
     rep_cost_minus: Mapped[float] = mapped_column(Float)
-    rep_time: Mapped[int] = mapped_column(Integer)
     rep_time_minus: Mapped[float] = mapped_column(Float)
 
     redundancy_minus: Mapped[float] = mapped_column(Float)

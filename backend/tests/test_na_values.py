@@ -63,6 +63,9 @@ def test_null_input_only_zeroes_the_deductions_that_use_it(module):
                 # (tests/test_ef1_revision_1207.py)
                 if module is ef1_transformer and field == "dga_minus" and name in ef1_transformer.DGA_GASES:
                     continue
+                # 절연유 N/A면 광유 기준으로 판정한다(2026-12-08) — 식물유 설비는 기준이 바뀌어 등급이 달라질 수 있다
+                if module is ef1_transformer and field == "dga_minus" and name == "oil_type":
+                    continue
                 assert out[field] in (base[field], 0), (name, field, base[field], out[field])
             assert all(out[k] is not None for k in out if k.endswith("_minus")), name
             assert out["pof"] == round1(100 + out["pof_minus"])

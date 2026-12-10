@@ -72,9 +72,7 @@ export interface ScoreDetail {
   fire_minus: number;
   fire_spread_minus: number;
   emerge_response_minus: number;
-  rep_cost: number;
   rep_cost_minus: number;
-  rep_time: number;
   rep_time_minus: number;
   redundancy_minus: number;
   ato_minus: number;
@@ -141,6 +139,8 @@ export interface Ef1TypeDetail {
     fire_vul_type: string | null;
     fire_spread_loc: string | null;
     emerge_response_1s: string | null;
+    rep_cost: string | null; // 교체비용 등급 A~E(2026-12-10)
+    rep_time: string | null; // 교체시간 등급 A~D(2026-12-10)
     redundancy: string | null;
     ato: string | null;
     online_og_chk: string | null;
@@ -206,7 +206,6 @@ export interface Ef2TypeDetail {
   ef_code: "EF2";
   operation: {
     measured_at: string;
-    op_type: string | null;
     rated_trip_count: number | null;
     cum_trip_current: number | null;
     load_percent: number | null;
@@ -751,6 +750,7 @@ export interface DiagnosisGroup {
   columns: { name: string; label: string; dtype: string }[];
   entries: DiagnosisEntry[];
   charts: DiagnosisChart[]; // 그래프 탭(순서대로) — 감점 기준선·감점 값은 백엔드가 실제 계산과 대조해 내려준다
+  carried?: Record<string, string>; // 현재값 중 이전 진단에서 채운 항목 → 그 진단일(Stage 30)
 }
 
 export interface DiagnosisEntry {
