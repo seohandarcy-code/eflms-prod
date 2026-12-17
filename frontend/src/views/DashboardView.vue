@@ -115,7 +115,8 @@ const normalCount = computed(() => store.equipmentList.filter((item) => item.sta
 const reviewCount = computed(() => store.equipmentList.filter((item) => item.status === "review").length);
 const replaceCount = computed(() => store.equipmentList.filter((item) => item.status === "replace").length);
 
-// 정렬(2026-12-08 안 B): 기준 선택 + 방향 버튼. 새로고침하면 기본값(종합점수 낮은순).
+// 정렬(2026-12-08 안 B): 기준 선택 + 방향 버튼. 새로고침하면 기본값(설비명 오름차순, 2026-12-17).
+// 아래 "선택된 설비" 처음 값은 목록 정렬과 상관없이 가장 시급한 설비(store.equipmentList[0] — 종합점수 낮은순).
 const searchQuery = ref("");
 const sortField = ref<SortField>(DEFAULT_SORT.field);
 const sortDir = ref<SortDir>(DEFAULT_SORT.dir);
@@ -703,14 +704,17 @@ function reasonCardStyle(item: EquipmentSummary, isActive: boolean) {
 .risk-body {
   display: grid;
   grid-template-columns: minmax(0, 1.5fr) minmax(380px, 1.3fr);
-  /* 차트(480px) + 아래 설명 최대 4줄(1366px 화면 · 전체 선택)까지 잘리지 않게(Stage 17). */
-  height: 580px;
+  /* 높이는 왼쪽 분포도 칸(탭 + 차트 480px + 아래 설명·속 찬 점 설명)이 정한다 — 최소 580px, 넘치면 늘어난다(2026-12-17,
+     고정 580px일 땐 평면 탭 설명이 아래 "5개년 예측" 버튼과 겹쳤다). 오른쪽 순위 칸은 contain: size로 칸 높이를 늘리지 않는다. */
+  min-height: 580px;
 }
 .chart-col {
   padding: 18px 10px 8px 18px;
   border-right: 1px solid #eef0f3;
 }
 .reason-col {
+  /* 목록이 길어도 칸(행) 높이를 늘리지 않고 그 안에서만 스크롤 — 높이는 왼쪽 분포도 칸을 따른다. */
+  contain: size;
   padding: 18px 22px;
   display: flex;
   flex-direction: column;

@@ -190,13 +190,30 @@ describe("getEvidence", () => {
       type_detail: {
         ef_code: "EF4",
         spec: { install_building: "FAB동" },
-        condition: { load_chk: 0.62, max_temp_chk: 33 },
-        score_detail: { ct_use: "미적용", operation_start_year: 2008, longlife_fan_use: "미적용", lighting_use: "미적용" },
+        condition: {
+          load_chk: 62, max_temp_chk: 33, cb_ctrl_chk: "B",
+          part_thermal_chk: "양호", part_thermal_chk2: "불량", part_thermal_chk3: null, part_thermal_chk4: "불량",
+        },
+        consequence: { op_chk_type: "Q단 Feeder" },
+        design: { reliability: "B", part_shortage_type: "ECB" },
+        score_detail: {
+          ct_use: "미적용", operation_start_year: 2008, longlife_fan_use: "미적용", lighting_use: "미적용",
+          part_thermal_chk_total: "불량", op_chk: "C", replace_time_chk: 4, part_shortage: "B",
+        },
       },
     } as unknown as EquipmentDetail;
-    expect(getEvidence("load_minus", detail)).toBe("부하율 62%");
+    expect(getEvidence("load_minus", detail)).toBe("부하율 62%"); // Stage 32부터 퍼센트 입력
     expect(getEvidence("install_building_minus", detail)).toBe("설치건물 FAB동");
     expect(getEvidence("max_temp_chk_minus", detail)).toBe("차단기CLIP최고온도 33℃");
     expect(getEvidence("ct_use_minus", detail)).toBe("관통형CT 미적용 (2008년 설치)");
+    // Stage 32(2026-12-16 수배전반 개정)
+    expect(getEvidence("part_thermal_chk_minus", detail)).toBe("부품열화 종합 불량 (CT/PT(GPT)·제어회로 불량)");
+    expect(getEvidence("cb_ctrl_chk_minus", detail)).toBe("차단기장기미조작 등급 B");
+    expect(getEvidence("op_chk_minus", detail)).toBe("계통내판넬구분 Q단 Feeder (등급 C)");
+    expect(getEvidence("replace_time_chk_minus", detail)).toBe("설비교체기간 4개월 (Q단 Feeder)");
+    expect(getEvidence("reliability_minus", detail)).toBe("공급신뢰도 N+1 (B)");
+    expect(getEvidence("part_shortage_minus", detail)).toBe("부품단종 ECB · 2008년 가동 (등급 B)");
+    expect(getEvidence("spec_use_minus", detail)).toBe("장수명FAN 미적용 (2008년 설치)");
+    expect(getEvidence("spec_use2_minus", detail)).toBe("조명등 미적용 (2008년 설치)");
   });
 });

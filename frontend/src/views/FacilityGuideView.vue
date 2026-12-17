@@ -5,7 +5,7 @@ import FacilityFlowDiagram from "../components/FacilityFlowDiagram.vue";
 import FacilityImage from "../components/FacilityImage.vue";
 import GuideTabs from "../components/GuideTabs.vue";
 import { useEquipmentStore } from "../stores/equipment";
-import { countByType, FACILITY_INFO, facilityAnchor, pofHighlights, sortByFlow } from "../utils/facilityInfo";
+import { countByType, FACILITY_INFO, facilityAnchor, hasPhoto, pofHighlights, sortByFlow } from "../utils/facilityInfo";
 
 // 설비 안내 페이지(/guide/facilities, Stage 17) — 전기설비를 잘 모르는 사용자를 위한 계통도·기능표·상세 설명.
 // 설명 문구와 사진은 utils/facilityInfo.ts, 이름·감점 항목은 /api/equipment-types, 현황 숫자는
@@ -83,7 +83,7 @@ onMounted(async () => {
               <tr v-for="f in facilities" :key="f.code">
                 <td>
                   <RouterLink :to="{ path: '/guide/facilities', hash: `#${f.anchor}` }" class="facility-cell">
-                    <img v-if="f.info" :src="f.info.image" alt="" class="table-img" />
+                    <img v-if="f.info?.image" :src="f.info.image" alt="" class="table-img" />
                     <span><b>{{ f.name }}</b><br /><span class="muted">{{ f.code }}</span></span>
                   </RouterLink>
                 </td>
@@ -107,7 +107,7 @@ onMounted(async () => {
         <h2 class="section-title">3. 설비별 상세 설명</h2>
         <div class="detail-grid">
           <article v-for="f in facilities" :id="f.anchor" :key="f.code" class="detail-card">
-            <FacilityImage v-if="f.info" class="detail-img" :info="f.info" :alt="`${f.name} 사진`" animated lazy />
+            <FacilityImage v-if="f.info && hasPhoto(f.info)" class="detail-img" :info="f.info" :alt="`${f.name} 사진`" animated lazy />
             <div class="detail-body">
               <div class="detail-name">
                 {{ f.name }} <span class="muted">{{ f.code }}<template v-if="f.info"> · {{ f.info.subtitle }}</template></span>

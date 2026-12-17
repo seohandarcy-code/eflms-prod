@@ -41,8 +41,8 @@ describe("SelectedFacilityCard", () => {
     const sources = wrapper.findAll("source");
     expect(sources.map((s) => s.attributes("media") ?? s.attributes("type"))).toEqual(["(prefers-reduced-motion: reduce)", "image/webp"]);
     expect(sources[0].attributes("srcset")).toContain("ef7.png");
-    expect(sources[1].attributes("srcset")).toContain("ef7.webp");
-    expect(wrapper.find("img").attributes("src")).toContain("ef7.gif");
+    expect(sources[1].attributes("srcset")).toContain("ef7.anim.webp");
+    expect(wrapper.find("img").attributes("src")).toContain("ef7.anim.gif");
     expect(wrapper.find("img").attributes("style")).toContain("ef7.png");
     expect(wrapper.findComponent(RouterLinkStub).props("to")).toEqual({ path: "/guide/facilities", hash: "#ef7" });
   });
@@ -54,9 +54,9 @@ describe("SelectedFacilityCard", () => {
     expect(wrapper.text()).toContain("선택한 설비 3");
     // 여러 장도 움직이는 사진(사진마다 WebP 소스)
     expect(wrapper.findAll("source[type='image/webp']").map((s) => s.attributes("srcset"))).toEqual([
-      expect.stringContaining("ef2.webp"),
-      expect.stringContaining("ef1.webp"),
-      expect.stringContaining("ef5.webp"),
+      expect.stringContaining("ef2.anim.webp"),
+      expect.stringContaining("ef1.anim.webp"),
+      expect.stringContaining("ef5.anim.webp"),
     ]);
   });
 

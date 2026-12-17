@@ -7,7 +7,7 @@
 | EF1 변압기 | `ref_data/schema_eflms.py` | `backend/app/equipment_types/ef1_transformer.py` |
 | EF2 GIS | `ref_data/schema_eflms_gis.py` (2026-12-07부터 기준은 `ref_data_revised/schema_eflms_gis.py`) | `backend/app/equipment_types/ef2_gis.py` |
 | EF3 초고압케이블 | `ref_data/schema_eflms_cable.py` | `backend/app/equipment_types/ef3_cable.py` |
-| EF4 수배전반 | `ref_data/schema_eflms_subaejeon.py` | `backend/app/equipment_types/ef4_switchgear.py` |
+| EF4 수배전반 | `ref_data_revised/schema_eflms_subaejeon.py`(2026-12-16 개정본, `ref_data/`는 옛 양식) | `backend/app/equipment_types/ef4_switchgear.py` |
 
 ## 공통 테이블
 
@@ -237,7 +237,30 @@ mock 범위에선 감점이 한 번도 발생하지 않는 분기가 7개 있다
 
 ## EF4(수배전반) — Stage 10 구현(2026-10-29, 마이그레이션 `6e6b51952ee7`)
 
-출처: `ref_data/schema_eflms_subaejeon.py`(2026-10-29 수정본 — 첫 검토에서 찾은 실행 오류 3건, 로직 의심 3건, 라벨 오기를 원본 작성자가 고친 뒤 확정). 시스템 계산기(`ef4_switchgear.py`)는 **원본 공식을 그대로** 옮겼다 — `backend/tests/test_ef4_switchgear.py`가 같은 입력으로 원본과 전 계산 컬럼을 대조한다. 원본과 다른 점은 계산 기준일(`as_of`), 입력 허용값, 전압 0 채움뿐이다.
+출처: `ref_data/schema_eflms_subaejeon.py`(2026-10-29 수정본 — 첫 검토에서 찾은 실행 오류 3건, 로직 의심 3건, 라벨 오기를 원본 작성자가 고친 뒤 확정). **2026-12-16부터 계산 기준은 `ref_data_revised/schema_eflms_subaejeon.py`(사용자 개정본, Stage 32 — 아래 "2026-12-16 로직 개정")**이고 `ref_data/` EF4는 옛 양식이다. 시스템 계산기(`ef4_switchgear.py`)는 기준 파일 공식을 그대로 옮겼다 — `backend/tests/test_ef4_switchgear.py`가 같은 입력으로 기준 파일과 전 계산 컬럼을 대조한다. 기준 파일과 다른 점은 계산 기준일(`as_of`), 입력 허용값, 전압 0 채움, 부품열화 종합의 N/A 처리뿐이다.
+
+### 2026-12-16 로직 개정 (Stage 32, 마이그레이션 `b4e7d2a9f6c3` — 2026-12-17 사용자 결정 반영)
+
+| 축 | 항목 | 이전 | 개정 |
+|---|---|---|---|
+| POF 내구성 | 차단기고장확률 `cb_stat_minus` | (R − 1) × 100 × 4.5 | × **3** (30년 −63.2 → −42.2) |
+| POF 열적 | 각종부품열화 | `part_thermal_chk` 1칸, 불량 −4 | 4칸 `part_thermal_chk`(BUSBAR/고압케이블)·`part_thermal_chk2`(CT/PT(GPT))·`part_thermal_chk3`(S.A)·`part_thermal_chk4`(제어회로) → 종합 `part_thermal_chk_total`, 불량이면 **−1**. 값이 있는 칸 중 하나라도 불량이면 불량, 4칸 모두 N/A면 종합 N/A·감점 0(사용자 결정 — 공통 N/A 규칙이면 불량이 빠질 수 있어서) |
+| POF 열적 | 각상별온도편차 | 3 초과 −4, 5 초과 −8 | 5 초과 −2, 10 초과 −4 |
+| POF 열적 | 차단기CLIP최고온도 | 30 초과 −4, 40 초과 −8 | 50 초과 −4, 70 초과 −8 |
+| POF 열적 | 부하율 `load_chk` | 0~1 비율, 0.5 초과 −4, 0.8 초과 −8 | **퍼센트**(0~100), 50 초과 −2, 70 초과 −4, 90 초과 −6 |
+| POF 물리적 | 차단기장기미조작(3년이내) `cb_ctrl_chk` | — | 입력 A/B, B −2 |
+| COF 계통 | 피해규모 `scale_dam_chk` | 입력 + 감점 | **삭제** |
+| COF 비용 | 상시가동 `op_chk`(가동/비가동, 가동 −3) | 입력 | 입력 **계통내판넬구분 `op_chk_type`**(K단 메인·K단 Feeder·Q단 메인·Q단 Feeder·ECB(ATO용)·ECB·DS) → 계산값 등급 `op_chk` A~E: K단 메인 A −8 · K단 Feeder·Q단 메인 B −6 · Q단 Feeder C −4 · ECB(ATO용) D −2 · ECB·DS E 0 |
+| COF 기간 | 복구시부하정상동작시간 `recovery_time_chk` | 입력 + 감점 | **삭제** |
+| COF 기간 | 설비교체기간 `replace_time_chk` | 입력(1·10·30 초과 −2/−4/−6) | 계산값(**개월**, 판넬구분: DS 2 · Q단 Feeder 4 · 그 밖 6) → 1 이하 0 · 2 이하 −2 · 4 이하 −4 · 그보다 길면 −6 |
+| DOF 계통 | 공급신뢰도 `reliability` | O/X, X −4 | A(N+N) 0 · B(N+1) −4 · C(미적용) −8 |
+| DOF 복구시간 | 부품단종 | `part_shortage` 공급가능/단종, 단종 −1 | 입력 **부품단종여부구분 `part_shortage_type`**(판넬 7종 — 판넬구분과 따로 받는다, 사용자 결정) + 가동년도 → 계산값 등급 `part_shortage`: DS·2003년 이후 Q단 Feeder A 0 · 2003년 이전 Q단 Feeder B −2 · 그 밖 판넬은 2000년 이전 C −4, 아니면 B −2 |
+| DOF 복구시간 | 스펙강화 | 장수명FAN·조명등 둘 다 적용이어야 0, 아니면 −1 | 장수명FAN `spec_use_minus`(2015년 이전 −1)과 조명등 `spec_use2_minus`(2018년 이전 −1) 따로 |
+
+- 판넬구분·부품단종여부구분·공급신뢰도·장기미조작은 허용값으로만 받는다(기준 파일의 "표에 없는 값" 처리 — 등급 `""`·B·−8 — 는 쓰이지 않음). N/A면 등급·교체기간 N/A, 감점 0.
+- 옛 양식 칸 `scale_dam_chk`·`recovery_time_chk`·`replace_time_chk`·`op_chk`·`part_shortage`는 `IGNORED_COLUMNS` — 옛 파일에 있어도 저장하지 않고 "사용 안 하는 컬럼"으로 표시(사용자 결정).
+- 마이그레이션 `b4e7d2a9f6c3`: 새 입력 칸 추가(기존 설비 N/A), 지운 칸 삭제, 기존 부하율 ×100, 공급신뢰도 옛 O/X는 지움(N/A — 사용자 결정). 적용 뒤 `python -m app.db.recalculate --ef-code EF4`. downgrade는 지운 칸을 빈 값으로 되살리고 부하율 ÷100.
+- 목업 생성 규칙: 부품열화 4칸 양호, 부하율 0~80(%), 장기미조작 A/B, 판넬구분·부품단종여부구분 Q단 Feeder/ECB/DS, 공급신뢰도 A/B/C. 개정 경계값·N/A·마이그레이션 테스트는 `backend/tests/test_ef4_revision_1216.py`.
 
 ### 공통 테이블 매핑
 
@@ -253,9 +276,9 @@ mock 범위에선 감점이 한 번도 발생하지 않는 분기가 7개 있다
 | 테이블 | INPUT_COLUMNS 매핑 | 시점 컬럼 | 축 |
 |---|---|---|---|
 | `switchgear_spec` | `eqp_id_name`, `eqp_building`, `eqp_disting`, `eqp_floor`, `install_building` | `updated_at` | 식별·위치, CoF(설치건물) |
-| `switchgear_condition` | `part_thermal_chk`, `elec_room_avg_temp`, `temp_diff_chk`, `max_temp_chk`, `load_chk`, `ex_box_chk`, `noise_chk`, `bolt_chk` | `measured_at` (신규 — 원본엔 날짜 없음) | PoF |
-| `switchgear_consequence_attribute` | `scale_dam_chk`, `sup_sys_chk`, `prod_chk`, `op_chk`, `replace_chk`, `recovery_time_chk`, `replace_time_chk` | `updated_at` | CoF |
-| `switchgear_design_attribute` | `reliability`, `ato`, `cb_inspect`, `relay_chk`, `online_diag`, `part_shortage` | `updated_at` | DoF |
+| `switchgear_condition` | `part_thermal_chk`~`part_thermal_chk4`, `elec_room_avg_temp`, `temp_diff_chk`, `max_temp_chk`, `load_chk`(%), `ex_box_chk`, `noise_chk`, `bolt_chk`, `cb_ctrl_chk` | `measured_at` (신규 — 원본엔 날짜 없음) | PoF |
+| `switchgear_consequence_attribute` | `sup_sys_chk`, `prod_chk`, `op_chk_type`, `replace_chk` | `updated_at` | CoF |
+| `switchgear_design_attribute` | `reliability`, `ato`, `cb_inspect`, `relay_chk`, `online_diag`, `part_shortage_type` | `updated_at` | DoF |
 
 시점 컬럼은 모두 계산 기준일(`today`)이 들어간다. 원본에 진단일 입력이 없어서 화면의 "최근 진단일"은 EF4에서 `switchgear_condition.measured_at`(반영 기준일)을 쓴다. `eqp_id_name`·`eqp_building`(실제 건물명)·`eqp_disting`·`eqp_floor`는 계산에 쓰이지 않고 저장·표시만 한다 — 계산용 건물 분류는 `install_building`이다.
 
@@ -265,14 +288,15 @@ mock 범위에선 감점이 한 번도 발생하지 않는 분기가 7개 있다
 
 | 컬럼 | 라벨 | 허용값 |
 |---|---|---|
-| `part_thermal_chk`, `ex_box_chk`, `noise_chk`, `bolt_chk` | 각종부품열화 / 외함 / 차단기소음 / BOLT풀림 | `양호`, `불량` |
+| `part_thermal_chk`~`part_thermal_chk4`, `ex_box_chk`, `noise_chk`, `bolt_chk` | 부품열화 4칸 / 외함 / 차단기소음 / BOLT풀림 | `양호`, `불량` |
+| `cb_ctrl_chk` | 차단기장기미조작(3년이내) | `A`, `B` |
 | `install_building` | 설치건물 | `FAB동`, `UT동`, `GCS동`, `변전소`, `그린동`, `사무동`, `기타` (감점식에 있는 값 전부) |
-| `sup_sys_chk` / `prod_chk` / `op_chk` | 공급계통 / 생산비생산 / 상시가동 | `일반`·`비상` / `생산`·`비생산` / `가동`·`비가동` |
-| `reliability` | 공급신뢰도(이중화여부) | `O`, `X` |
+| `sup_sys_chk` / `prod_chk` | 공급계통 / 생산비생산 | `일반`·`비상` / `생산`·`비생산` |
+| `op_chk_type`, `part_shortage_type` | 계통내판넬구분 / 부품단종여부구분 | `K단 메인`, `K단 Feeder`, `Q단 메인`, `Q단 Feeder`, `ECB(ATO용)`, `ECB`, `DS` |
+| `reliability` | 공급신뢰도(이중화여부) | `A`(N+N), `B`(N+1), `C`(미적용) |
 | `ato` / `online_diag` | ATO구성 / 온라인진단 | `적용`, `미적용` |
 | `cb_inspect`, `relay_chk` | 차단기정밀점검 / 계전기점검 | `미실시`, `실시` |
-| `part_shortage` | 부품단종여부 | `공급가능`, `단종` |
-| `temp_diff_chk`, `load_chk`, `scale_dam_chk`, `replace_chk`, `recovery_time_chk`, `replace_time_chk` | (수치) | 0 이상. `load_chk`는 0~1 비율(판정 기준 0.5·0.8) |
+| `temp_diff_chk`, `load_chk`, `replace_chk` | (수치) | 0 이상. `load_chk`는 퍼센트(판정 기준 50·70·90, 2026-12-16 전에는 0~1 비율) |
 | `elec_room_avg_temp`, `max_temp_chk` | 전기실평균온도 / 차단기CLIP최고온도 | 정수(범위 제한 없음) |
 | `factory_code`, `eqp_id`, `eqp_id_name`, `eqp_building`, `eqp_disting`, `eqp_floor` | 사업장명 / 설비코드 / 설비명 / 설치건물명 / 설비식별 / 층 | 빈 값만 거부 |
 
@@ -280,18 +304,20 @@ mock 범위에선 감점이 한 번도 발생하지 않는 분기가 7개 있다
 
 ### EF4 계산 도메인 테이블 — `switchgear_score_detail`
 
-`score_snapshot`(공통)에 들어가는 7개를 제외한 나머지 CALCULATED_COLUMNS 전부(43개, 소계·판정값 포함):
+`score_snapshot`(공통)에 들어가는 7개를 제외한 나머지 CALCULATED_COLUMNS 전부(47개, 소계·판정값 포함 — 2026-12-16 개정 반영):
 
-`today`, `operation_year`, `age_minus`, `cb_op_year`, `cb_stat`, `cb_stat_minus`, `durability_minus`, `part_thermal_chk_minus`, `elec_room_avg_temp_minus`, `temp_diff_chk_minus`, `max_temp_chk_minus`, `load_minus`, `thermal_minus`, `ex_box_chk_minus`, `noise_chk_minus`, `bolt_chk_minus`, `phy_minus`, `scale_dam_chk_minus`, `install_building_minus`, `sup_sys_chk_minus`, `cof_sys_minus`, `prod_chk_minus`, `op_chk_minus`, `replace_chk_minus`, `cof_cost_minus`, `recovery_time_chk_minus`, `replace_time_chk_minus`, `cof_recov_minus`, `operation_start_year`, `reliability_minus`, `ato_minus`, `dof_sys_minus`, `cb_inspect_minus`, `relay_chk_minus`, `online_diag_minus`, `dof_cost_minus`, `part_shortage_minus`, `ct_use`, `ct_use_minus`, `longlife_fan_use`, `lighting_use`, `spec_use_minus`, `dof_recov_minus`
+`today`, `operation_year`, `age_minus`, `cb_op_year`, `cb_stat`, `cb_stat_minus`, `durability_minus`, `part_thermal_chk_total`, `part_thermal_chk_minus`, `elec_room_avg_temp_minus`, `temp_diff_chk_minus`, `max_temp_chk_minus`, `load_minus`, `thermal_minus`, `ex_box_chk_minus`, `noise_chk_minus`, `bolt_chk_minus`, `cb_ctrl_chk_minus`, `phy_minus`, `install_building_minus`, `sup_sys_chk_minus`, `cof_sys_minus`, `prod_chk_minus`, `op_chk`, `op_chk_minus`, `replace_chk_minus`, `cof_cost_minus`, `replace_time_chk`, `replace_time_chk_minus`, `cof_recov_minus`, `operation_start_year`, `reliability_minus`, `ato_minus`, `dof_sys_minus`, `cb_inspect_minus`, `relay_chk_minus`, `online_diag_minus`, `dof_cost_minus`, `part_shortage`, `part_shortage_minus`, `ct_use`, `ct_use_minus`, `longlife_fan_use`, `lighting_use`, `spec_use_minus`, `spec_use2_minus`, `dof_recov_minus`
+
+등급·종합값 `part_thermal_chk_total`·`op_chk`·`part_shortage`(글자)와 `replace_time_chk`(개월)는 입력이 N/A면 null.
 
 ### EF4 산출 파이프라인 요약
 
 1. PoF = 100 + 내구성 + 열적 + 물리적
-   - 내구성(`durability_minus`) = 경과년수(사용 1년당 -1) + 차단기고장확률(`cb_stat = e^(−(사용연수/39.24)^7.03)`, 감점 `round((cb_stat − 1) × 100 × 4.5)`)
-   - 열적(`thermal_minus`) = 각종부품열화(-4) + 전기실온도(30℃ 초과 1℃당 -2) + 각상별온도편차(-4/-8) + 차단기CLIP최고온도(-4/-8) + 부하율(-4/-8)
-   - 물리적(`phy_minus`) = 외함·소음·BOLT(`양호` 아니면 각 -1)
-2. CoF = 100 + 계통(피해규모 `round(−6 × 값 ÷ 1000)`·5,000 초과 -30, 설치건물, 공급계통) + 비용(생산, 상시가동, 교체비용) + 기간(복구시간, 설비교체기간)
-3. DoF = 100 + 계통(이중화, ATO) + 비용(차단기정밀점검, 계전기점검, 온라인진단) + 복구시간(부품단종, 관통형CT — 2010년 이전 설치면 미적용 -1, 스펙강화 — 장수명FAN 2015년~·조명등 2018년~ 둘 다 적용이 아니면 -1)
+   - 내구성(`durability_minus`) = 경과년수(사용 1년당 -1) + 차단기고장확률(`cb_stat = e^(−(사용연수/39.24)^7.03)`, 감점 `(cb_stat − 1) × 100 × 3` — 2026-12-16 전 4.5)
+   - 열적(`thermal_minus`) = 부품열화 종합(-1) + 전기실온도(30℃ 초과 1℃당 -2) + 각상별온도편차(-2/-4) + 차단기CLIP최고온도(-4/-8) + 부하율(-2/-4/-6)
+   - 물리적(`phy_minus`) = 외함·소음·BOLT(`양호` 아니면 각 -1) + 차단기장기미조작(B -2)
+2. CoF = 100 + 계통(설치건물, 공급계통) + 비용(생산, 계통내판넬구분 등급, 교체비용) + 기간(설비교체기간 — 판넬구분에서 개월)
+3. DoF = 100 + 계통(공급신뢰도 A/B/C, ATO) + 비용(차단기정밀점검, 계전기점검, 온라인진단) + 복구시간(부품단종 등급, 관통형CT — 2010년 이전 설치면 미적용 -1, 장수명FAN — 2015년 이전 -1, 조명등 — 2018년 이전 -1)
 4. `total_score = 0.5*pof + 0.3*cof + 0.2*dof` (EF1~EF3과 동일)
 
 ### 원본 그대로 유지하는 판단 (2026-10-29 확정)
@@ -299,12 +325,12 @@ mock 범위에선 감점이 한 번도 발생하지 않는 분기가 7개 있다
 | 항목 | 원본 동작 | 처리 |
 |---|---|---|
 | 관통형CT 감점 | 미적용 -1 | 원본대로(원본 작성자 확인) |
-| 피해규모 반올림 | Python `round` — .5는 짝수 쪽(750 → -4.5 → -4, 엑셀 ROUND는 -5) | 원본대로(사용자 결정) |
-| 차단기고장확률 | ×4.5 배율이라 노후 설비에서 급증(20년 -4, 25년 -19, 30년 -63, 35년 -162) | 원본대로. mock은 2005~2015년 가동이라 최대 약 -5 |
+| 피해규모 반올림 | Python `round` — .5는 짝수 쪽(750 → -4.5 → -4, 엑셀 ROUND는 -5) | 2026-11-19부터 소수 그대로, 2026-12-16 개정으로 항목 삭제 |
+| 차단기고장확률 | ×4.5 배율이라 노후 설비에서 급증(20년 -4, 25년 -19, 30년 -63, 35년 -162) | 원본대로. 2026-12-16 개정으로 ×3(20년 -2.6, 30년 -42.2, 35년 -108.3) |
 | 음수 점수 | 실데이터에선 30년 넘은 설비부터 PoF 음수 가능 | 계산값 그대로 저장, 차트만 0~100 클램프 |
 | 상태 판정 | — | EF1과 같은 `classify_status` 기준 |
 
-mock 범위(5,000건)는 PoF 68~89, CoF 약 60~96, DoF 85~94다. mock에선 감점이 한 번도 발생하지 않는 항목이 8개 있다(부품열화·전기실온도·온도편차·CLIP최고온도·외함·소음·BOLT·부품단종) — mock 생성기가 해당 입력을 항상 최상 값으로 만들기 때문이다. 반대로 차단기정밀점검·계전기점검·온라인진단은 항상 감점(합계 -5)이다. 이 분기들은 정답값 단위테스트(`test_ef4_switchgear.py`의 `BRANCHES`)로 검증한다.
+mock에선 감점이 한 번도 발생하지 않는 항목이 있다(부품열화·전기실온도·온도편차·CLIP최고온도·외함·소음·BOLT, 부하율 −6, 부품단종 C) — mock 생성기가 해당 입력을 항상 최상 값으로 만들거나(가동 2005~2015년) 범위가 좁기 때문이다. 반대로 차단기정밀점검·계전기점검·온라인진단은 항상 감점(합계 -5)이다. 이 분기들은 정답값 단위테스트(`test_ef4_switchgear.py`의 `BRANCHES`)로 검증한다.
 
 ### 화면 라벨
 
@@ -535,7 +561,7 @@ POF·COF·DOF가 소수 첫째 자리로 정해졌으므로, 감점도 **소수�
 | EF1 변압기 | Furan 연평균 `furan_total_per_year` | 합계 ÷ 오늘까지의 운전년수 | 합계 ÷ **Furan 진단 시점 사용년수**(아래 절) |
 | EF2 GIS | 차단기·절연 상태 `cb_stat_minus`·`insul_stat_minus` | `round(…)` | 소수 그대로 |
 | EF3 케이블 | 고장률 `failure_rate_minus`, 용량 `risk_mva_minus` | `round(…)` | 소수 그대로 |
-| EF4 수배전반 | 차단기 상태 `cb_stat_minus`, 피해규모 `scale_dam_chk_minus` | `round(…)`(.5는 짝수 쪽) | 소수 그대로 |
+| EF4 수배전반 | 차단기 상태 `cb_stat_minus`, 피해규모 `scale_dam_chk_minus`(2026-12-16 삭제) | `round(…)`(.5는 짝수 쪽) | 소수 그대로 |
 | EF5 UPS·EF6 VDP | 부품 고장확률 5종(`cb`·`cap`·`fan`·`igbt`·`board_stat_minus`), 전기실 온도 `elec_room_max_temp_minus` | `round(…)` | 소수 그대로 |
 | 〃 | 부하율·모듈 순환전류·모듈 전압차·소음 감점 | `int(…)`(0 쪽 버림) | 소수 그대로 |
 

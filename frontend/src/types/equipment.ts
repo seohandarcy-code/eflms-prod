@@ -363,6 +363,8 @@ export interface Ef4ScoreDetail {
   cb_stat: number;
   cb_stat_minus: number;
   durability_minus: number;
+  /** 부품열화 4칸 종합(양호/불량, 4칸 모두 N/A면 null) — Stage 32 */
+  part_thermal_chk_total: string | null;
   part_thermal_chk_minus: number;
   elec_room_avg_temp_minus: number;
   temp_diff_chk_minus: number;
@@ -372,16 +374,19 @@ export interface Ef4ScoreDetail {
   ex_box_chk_minus: number;
   noise_chk_minus: number;
   bolt_chk_minus: number;
+  cb_ctrl_chk_minus: number;
   phy_minus: number;
-  scale_dam_chk_minus: number;
   install_building_minus: number;
   sup_sys_chk_minus: number;
   cof_sys_minus: number;
   prod_chk_minus: number;
+  /** 계통내판넬구분 등급 A~E */
+  op_chk: string | null;
   op_chk_minus: number;
   replace_chk_minus: number;
   cof_cost_minus: number;
-  recovery_time_chk_minus: number;
+  /** 설비교체기간(개월, 판넬구분에서 계산) */
+  replace_time_chk: number | null;
   replace_time_chk_minus: number;
   cof_recov_minus: number;
   operation_start_year: number;
@@ -392,12 +397,15 @@ export interface Ef4ScoreDetail {
   relay_chk_minus: number;
   online_diag_minus: number;
   dof_cost_minus: number;
+  /** 부품단종 등급 A~C(부품단종여부구분 + 가동년도) */
+  part_shortage: string | null;
   part_shortage_minus: number;
   ct_use: string;
   ct_use_minus: number;
   longlife_fan_use: string;
   lighting_use: string;
   spec_use_minus: number;
+  spec_use2_minus: number;
   dof_recov_minus: number;
 }
 
@@ -414,23 +422,25 @@ export interface Ef4TypeDetail {
   condition: {
     measured_at: string;
     part_thermal_chk: string | null;
+    part_thermal_chk2: string | null;
+    part_thermal_chk3: string | null;
+    part_thermal_chk4: string | null;
     elec_room_avg_temp: number | null;
     temp_diff_chk: number | null;
     max_temp_chk: number | null;
+    /** 부하율(%) — Stage 32부터 퍼센트(이전 0~1 비율) */
     load_chk: number | null;
     ex_box_chk: string | null;
     noise_chk: string | null;
     bolt_chk: string | null;
+    cb_ctrl_chk: string | null;
   };
   consequence: {
     updated_at: string;
-    scale_dam_chk: number | null;
     sup_sys_chk: string | null;
     prod_chk: string | null;
-    op_chk: string | null;
+    op_chk_type: string | null;
     replace_chk: number | null;
-    recovery_time_chk: number | null;
-    replace_time_chk: number | null;
   };
   design: {
     updated_at: string;
@@ -439,7 +449,7 @@ export interface Ef4TypeDetail {
     cb_inspect: string | null;
     relay_chk: string | null;
     online_diag: string | null;
-    part_shortage: string | null;
+    part_shortage_type: string | null;
   };
   score_detail: Ef4ScoreDetail;
 }

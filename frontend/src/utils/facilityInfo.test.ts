@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { EquipmentSummary } from "../types/equipment";
-import { countByType, FACILITY_INFO, facilityAnchor, pofHighlights, sortByFlow } from "./facilityInfo";
+import { countByType, FACILITY_INFO, facilityAnchor, hasPhoto, pickPhotos, pofHighlights, sortByFlow } from "./facilityInfo";
 
 const item = (ef_code: string, status: EquipmentSummary["status"]): EquipmentSummary => ({
   equipment_id: 1,
@@ -23,11 +23,41 @@ describe("facilityInfo", () => {
       const info = FACILITY_INFO[code];
       expect(info, code).toBeDefined();
       expect(info.summary.length).toBeGreaterThan(0);
-      expect(info.image).toMatch(/ef\d\.png/);
-      expect(info.animated).toMatch(/ef\d\.gif/);
-      expect(info.animatedWebp).toMatch(/ef\d\.webp/);
-      expect(info.image).toContain(code.toLowerCase());
+      // 사진은 assets/facilities 파일 이름으로 연결 — 지금 기본 파일은 정지 PNG + 움직이는 .anim.webp/.anim.gif
+      expect(info.image).toMatch(new RegExp(`${code.toLowerCase()}\\.png`));
+      expect(info.animated).toMatch(new RegExp(`${code.toLowerCase()}\\.anim\\.gif`));
+      expect(info.animatedWebp).toMatch(new RegExp(`${code.toLowerCase()}\\.anim\\.webp`));
+      expect(hasPhoto(info)).toBe(true);
     }
+  });
+
+  describe("pickPhotos (파일 이름 규칙)", () => {
+    const dir = (names: string[]) => Object.fromEntries(names.map((n) => [`../assets/facilities/${n}`, `/u/${n}`]));
+
+    it("uses a single still photo when there is no animated file", () => {
+      expect(pickPhotos(dir(["ef4.jpg", "ef1.png"]), "EF4")).toEqual({ image: "/u/ef4.jpg", animated: null, animatedWebp: null });
+    });
+
+    it("pairs the still photo with optional .anim.webp / .anim.gif", () => {
+      expect(pickPhotos(dir(["ef2.png", "ef2.anim.webp", "ef2.anim.gif"]), "EF2")).toEqual({
+        image: "/u/ef2.png",
+        animated: "/u/ef2.anim.gif",
+        animatedWebp: "/u/ef2.anim.webp",
+      });
+      // .anim.webp는 정지 사진으로 잡지 않는다
+      expect(pickPhotos(dir(["ef2.anim.webp"]), "EF2").image).toBeNull();
+    });
+
+    it("prefers png > jpg > jpeg > webp when several stills exist, ignoring case", () => {
+      expect(pickPhotos(dir(["ef5.webp", "ef5.jpeg", "ef5.jpg"]), "EF5").image).toBe("/u/ef5.jpg");
+      expect(pickPhotos(dir(["EF6.WEBP"]), "EF6").image).toBe("/u/EF6.WEBP");
+    });
+
+    it("does not match ef1 against ef10 and returns nothing when the type has no file", () => {
+      const none = pickPhotos(dir(["ef10.png"]), "EF1");
+      expect(none).toEqual({ image: null, animated: null, animatedWebp: null });
+      expect(hasPhoto(none)).toBe(false);
+    });
   });
 
   it("sorts codes in power-flow order and puts unknown types last", () => {

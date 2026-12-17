@@ -148,35 +148,54 @@ const EF3_EVIDENCE: Record<string, (d: Ef3TypeDetail) => string> = {
   longlife_insul_minus: (d) => `장수명절연물 ${na(d.design.longlife_insul)}`,
 };
 
+// EF4 부품열화 4칸(Stage 32) — 종합 판정과 불량인 칸 이름
+const EF4_PART_THERMAL: ["part_thermal_chk" | "part_thermal_chk2" | "part_thermal_chk3" | "part_thermal_chk4", string][] = [
+  ["part_thermal_chk", "BUSBAR/고압케이블"], ["part_thermal_chk2", "CT/PT(GPT)"], ["part_thermal_chk3", "S.A"], ["part_thermal_chk4", "제어회로"],
+];
+
+function ef4PartThermal(d: Ef4TypeDetail): string {
+  const bad = EF4_PART_THERMAL.filter(([k]) => d.condition[k] === "불량").map(([, label]) => label);
+  const total = `부품열화 종합 ${na(d.score_detail.part_thermal_chk_total)}`;
+  return bad.length ? `${total} (${bad.join("·")} 불량)` : total;
+}
+
+/** EF4 공급신뢰도 등급(Stage 32) — A = N+N, B = N+1, C = 미적용 */
+export const EF4_RELIABILITY: Record<string, string> = { A: "N+N", B: "N+1", C: "미적용" };
+
+export function reliabilityLabel(grade: string | null): string {
+  if (grade == null) return na(grade);
+  return EF4_RELIABILITY[grade] ? `${EF4_RELIABILITY[grade]} (${grade})` : grade;
+}
+
 const EF4_EVIDENCE: Record<string, (d: Ef4TypeDetail) => string> = {
   age_minus: (d) => `경과년수 ${na(d.score_detail.operation_year, { unit: "년차" })}`,
   cb_stat_minus: (d) => `차단기상태점수 ${na(d.score_detail.cb_stat, { digits: 4 })} (사용 ${na(d.score_detail.cb_op_year, { unit: "년" })})`,
-  part_thermal_chk_minus: (d) => `각종부품열화여부 ${na(d.condition.part_thermal_chk)}`,
+  part_thermal_chk_minus: (d) => ef4PartThermal(d),
   elec_room_avg_temp_minus: (d) => `전기실평균온도 ${na(d.condition.elec_room_avg_temp, { unit: "℃" })}`,
   temp_diff_chk_minus: (d) => `각상별온도편차 ${na(d.condition.temp_diff_chk, { unit: "℃" })}`,
   max_temp_chk_minus: (d) => `차단기CLIP최고온도 ${na(d.condition.max_temp_chk, { unit: "℃" })}`,
-  load_minus: (d) => `부하율 ${na(d.condition.load_chk, { scale: 100, digits: 0, unit: "%" })}`,
+  load_minus: (d) => `부하율 ${na(d.condition.load_chk, { unit: "%" })}`,
   ex_box_chk_minus: (d) => `외함정상상태 ${na(d.condition.ex_box_chk)}`,
   noise_chk_minus: (d) => `차단기소음 ${na(d.condition.noise_chk)}`,
   bolt_chk_minus: (d) => `BOLT풀림 ${na(d.condition.bolt_chk)}`,
+  cb_ctrl_chk_minus: (d) => `차단기장기미조작 등급 ${na(d.condition.cb_ctrl_chk)}`,
 
-  scale_dam_chk_minus: (d) => `피해규모 ${na(d.consequence.scale_dam_chk)}`,
   install_building_minus: (d) => `설치건물 ${na(d.spec.install_building)}`,
   sup_sys_chk_minus: (d) => `공급계통 ${na(d.consequence.sup_sys_chk)}`,
   prod_chk_minus: (d) => `${na(d.consequence.prod_chk)} 설비`,
-  op_chk_minus: (d) => `상시가동 ${na(d.consequence.op_chk)}`,
+  op_chk_minus: (d) => `계통내판넬구분 ${na(d.consequence.op_chk_type)} (등급 ${na(d.score_detail.op_chk)})`,
   replace_chk_minus: (d) => `교체비용 ${na(d.consequence.replace_chk)}`,
-  recovery_time_chk_minus: (d) => `복구시부하정상동작시간 ${na(d.consequence.recovery_time_chk)}`,
-  replace_time_chk_minus: (d) => `설비교체기간 ${na(d.consequence.replace_time_chk)}`,
+  replace_time_chk_minus: (d) => `설비교체기간 ${na(d.score_detail.replace_time_chk, { unit: "개월" })} (${na(d.consequence.op_chk_type)})`,
 
-  reliability_minus: (d) => `이중화 ${na(d.design.reliability)}`,
+  reliability_minus: (d) => `공급신뢰도 ${reliabilityLabel(d.design.reliability)}`,
   ato_minus: (d) => `ATO ${na(d.design.ato)}`,
   cb_inspect_minus: (d) => `차단기정밀점검 ${na(d.design.cb_inspect)}`,
   relay_chk_minus: (d) => `계전기점검 ${na(d.design.relay_chk)}`,
   online_diag_minus: (d) => `온라인진단 ${na(d.design.online_diag)}`,
-  part_shortage_minus: (d) => `부품 ${na(d.design.part_shortage)}`,
+  part_shortage_minus: (d) => `부품단종 ${na(d.design.part_shortage_type)} · ${na(d.score_detail.operation_start_year, { unit: "년" })} 가동 (등급 ${na(d.score_detail.part_shortage)})`,
   ct_use_minus: (d) => `관통형CT ${na(d.score_detail.ct_use)} (${na(d.score_detail.operation_start_year, { unit: "년" })} 설치)`,
-  spec_use_minus: (d) => `장수명FAN ${na(d.score_detail.longlife_fan_use)} · 조명등 ${na(d.score_detail.lighting_use)}`,
+  spec_use_minus: (d) => `장수명FAN ${na(d.score_detail.longlife_fan_use)} (${na(d.score_detail.operation_start_year, { unit: "년" })} 설치)`,
+  spec_use2_minus: (d) => `조명등 ${na(d.score_detail.lighting_use)} (${na(d.score_detail.operation_start_year, { unit: "년" })} 설치)`,
 };
 
 const EF5_EVIDENCE: Record<string, (d: Ef5TypeDetail) => string> = {

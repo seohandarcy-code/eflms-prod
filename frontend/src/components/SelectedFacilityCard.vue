@@ -2,7 +2,7 @@
 import { computed } from "vue";
 import type { EquipmentSummary } from "../types/equipment";
 import FacilityImage from "./FacilityImage.vue";
-import { countByType, FACILITY_INFO, facilityAnchor, sortByFlow } from "../utils/facilityInfo";
+import { countByType, FACILITY_INFO, facilityAnchor, hasPhoto, sortByFlow } from "../utils/facilityInfo";
 
 // 대시보드 왼쪽 "선택한 설비" 카드(Stage 17). 0개 = 안내 문구, 1개 = 사진이 위에 오는 큰 카드,
 // 2개 이상 = 작은 사진 2열. 사진은 1개·여러 개 모두 움직이는 사진. 숫자는 지금 목록(사업장 필터 적용 후)으로 세서 위쪽 KPI와 항상 같다.
@@ -33,7 +33,7 @@ const cards = computed(() =>
 
   <div v-else-if="cards.length === 1" class="sfc-card">
     <div class="sfc-kicker">선택한 설비</div>
-    <FacilityImage v-if="cards[0].info" class="sfc-img" :info="cards[0].info" :alt="`${cards[0].name} 설비 사진`" animated />
+    <FacilityImage v-if="cards[0].info && hasPhoto(cards[0].info)" class="sfc-img" :info="cards[0].info" :alt="`${cards[0].name} 설비 사진`" animated />
     <div v-else class="sfc-img sfc-noimg" aria-hidden="true">
       <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
         <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon>
@@ -54,7 +54,7 @@ const cards = computed(() =>
     <div class="sfc-kicker">선택한 설비 {{ cards.length }}</div>
     <div class="sfc-grid">
       <RouterLink v-for="card in cards" :key="card.code" :to="card.to" class="sfc-thumb">
-        <FacilityImage v-if="card.info" class="sfc-img" :info="card.info" alt="" animated />
+        <FacilityImage v-if="card.info && hasPhoto(card.info)" class="sfc-img" :info="card.info" alt="" animated />
         <div v-else class="sfc-img sfc-noimg" aria-hidden="true">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
             <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon>

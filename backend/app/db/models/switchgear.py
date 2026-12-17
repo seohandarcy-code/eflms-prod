@@ -34,14 +34,18 @@ class SwitchgearCondition(Base):
 
     equipment_id: Mapped[int] = mapped_column(ForeignKey("equipment.equipment_id"), primary_key=True)
     measured_at: Mapped[date] = mapped_column(Date)
-    part_thermal_chk: Mapped[str | None] = mapped_column(String(10))
+    part_thermal_chk: Mapped[str | None] = mapped_column(String(10))  # BUSBAR/고압케이블(2026-12-16 라벨 변경)
+    part_thermal_chk2: Mapped[str | None] = mapped_column(String(10))  # CT/PT(GPT)
+    part_thermal_chk3: Mapped[str | None] = mapped_column(String(10))  # S.A
+    part_thermal_chk4: Mapped[str | None] = mapped_column(String(10))  # 제어회로
     elec_room_avg_temp: Mapped[int | None] = mapped_column(Integer)
     temp_diff_chk: Mapped[int | None] = mapped_column(Integer)
     max_temp_chk: Mapped[int | None] = mapped_column(Integer)
-    load_chk: Mapped[float | None] = mapped_column(Float)
+    load_chk: Mapped[float | None] = mapped_column(Float)  # 퍼센트(2026-12-16부터, 이전 0~1 비율)
     ex_box_chk: Mapped[str | None] = mapped_column(String(10))
     noise_chk: Mapped[str | None] = mapped_column(String(10))
     bolt_chk: Mapped[str | None] = mapped_column(String(10))
+    cb_ctrl_chk: Mapped[str | None] = mapped_column(String(10))  # 차단기장기미조작 A/B
 
 
 class SwitchgearConsequenceAttribute(Base):
@@ -51,13 +55,10 @@ class SwitchgearConsequenceAttribute(Base):
 
     equipment_id: Mapped[int] = mapped_column(ForeignKey("equipment.equipment_id"), primary_key=True)
     updated_at: Mapped[date] = mapped_column(Date)
-    scale_dam_chk: Mapped[float | None] = mapped_column(Float)
     sup_sys_chk: Mapped[str | None] = mapped_column(String(10))
     prod_chk: Mapped[str | None] = mapped_column(String(10))
-    op_chk: Mapped[str | None] = mapped_column(String(10))
+    op_chk_type: Mapped[str | None] = mapped_column(String(20))  # 계통내판넬구분(2026-12-16)
     replace_chk: Mapped[float | None] = mapped_column(Float)
-    recovery_time_chk: Mapped[float | None] = mapped_column(Float)
-    replace_time_chk: Mapped[int | None] = mapped_column(Integer)
 
 
 class SwitchgearDesignAttribute(Base):
@@ -67,12 +68,12 @@ class SwitchgearDesignAttribute(Base):
 
     equipment_id: Mapped[int] = mapped_column(ForeignKey("equipment.equipment_id"), primary_key=True)
     updated_at: Mapped[date] = mapped_column(Date)
-    reliability: Mapped[str | None] = mapped_column(String(10))
+    reliability: Mapped[str | None] = mapped_column(String(10))  # A(N+N)/B(N+1)/C(미적용), 2026-12-16부터
     ato: Mapped[str | None] = mapped_column(String(10))
     cb_inspect: Mapped[str | None] = mapped_column(String(10))
     relay_chk: Mapped[str | None] = mapped_column(String(10))
     online_diag: Mapped[str | None] = mapped_column(String(10))
-    part_shortage: Mapped[str | None] = mapped_column(String(10))
+    part_shortage_type: Mapped[str | None] = mapped_column(String(20))  # 부품단종여부구분(판넬 종류, 2026-12-16)
 
 
 class SwitchgearScoreDetail(Base):
@@ -90,6 +91,7 @@ class SwitchgearScoreDetail(Base):
     cb_stat: Mapped[float] = mapped_column(Float)
     cb_stat_minus: Mapped[float] = mapped_column(Float)
     durability_minus: Mapped[float] = mapped_column(Float)
+    part_thermal_chk_total: Mapped[str | None] = mapped_column(String(10))  # 4칸 종합(모두 N/A면 null)
     part_thermal_chk_minus: Mapped[float] = mapped_column(Float)
     elec_room_avg_temp_minus: Mapped[float] = mapped_column(Float)
     temp_diff_chk_minus: Mapped[float] = mapped_column(Float)
@@ -99,17 +101,18 @@ class SwitchgearScoreDetail(Base):
     ex_box_chk_minus: Mapped[float] = mapped_column(Float)
     noise_chk_minus: Mapped[float] = mapped_column(Float)
     bolt_chk_minus: Mapped[float] = mapped_column(Float)
+    cb_ctrl_chk_minus: Mapped[float] = mapped_column(Float)
     phy_minus: Mapped[float] = mapped_column(Float)
 
-    scale_dam_chk_minus: Mapped[float] = mapped_column(Float)
     install_building_minus: Mapped[float] = mapped_column(Float)
     sup_sys_chk_minus: Mapped[float] = mapped_column(Float)
     cof_sys_minus: Mapped[float] = mapped_column(Float)
     prod_chk_minus: Mapped[float] = mapped_column(Float)
+    op_chk: Mapped[str | None] = mapped_column(String(10))  # 판넬 등급 A~E(판넬구분 N/A면 null)
     op_chk_minus: Mapped[float] = mapped_column(Float)
     replace_chk_minus: Mapped[float] = mapped_column(Float)
     cof_cost_minus: Mapped[float] = mapped_column(Float)
-    recovery_time_chk_minus: Mapped[float] = mapped_column(Float)
+    replace_time_chk: Mapped[int | None] = mapped_column(Integer)  # 설비교체기간(개월, 판넬구분에서 계산)
     replace_time_chk_minus: Mapped[float] = mapped_column(Float)
     cof_recov_minus: Mapped[float] = mapped_column(Float)
 
@@ -121,10 +124,12 @@ class SwitchgearScoreDetail(Base):
     relay_chk_minus: Mapped[float] = mapped_column(Float)
     online_diag_minus: Mapped[float] = mapped_column(Float)
     dof_cost_minus: Mapped[float] = mapped_column(Float)
+    part_shortage: Mapped[str | None] = mapped_column(String(10))  # 부품단종 등급 A~C
     part_shortage_minus: Mapped[float] = mapped_column(Float)
     ct_use: Mapped[str] = mapped_column(String(10))
     ct_use_minus: Mapped[float] = mapped_column(Float)
     longlife_fan_use: Mapped[str] = mapped_column(String(10))
     lighting_use: Mapped[str] = mapped_column(String(10))
-    spec_use_minus: Mapped[float] = mapped_column(Float)
+    spec_use_minus: Mapped[float] = mapped_column(Float)  # 장수명FAN(2026-12-16부터 조명등과 분리)
+    spec_use2_minus: Mapped[float] = mapped_column(Float)  # 조명등
     dof_recov_minus: Mapped[float] = mapped_column(Float)

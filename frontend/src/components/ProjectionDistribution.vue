@@ -3,7 +3,10 @@
 // 펼치는 버튼·묶음 상자 모양은 설비 상세 "원본 데이터 전체 보기"와 같게 맞춘다(회색 알약 버튼, 연한 테두리 상자, 빨간 작은 제목).
 // - 왼쪽: 연도별 세로 누적 기둥(아래부터 즉시교체·교체검토·정상) + 같은 연도 열의 설비유형별/사업장별 표
 //   (보이는 설비에 설비유형·사업장이 2개 이상일 때만, 숫자 기준은 켠 상태들의 합 — 기본 교체검토+즉시교체, 여러 개 켤 수 있음)
-// - 오른쪽: 설비 목록 — 기둥·표 칸을 고르면 그 해 그 상태 설비, 표 줄(묶음)로 더 좁힘, 아무것도 안 고르면 변화 예상 설비
+//   기둥 위 숫자는 그 해 판정이 바뀐 설비 수(앞 해 대비, 악화·개선 구분), 오른쪽 끝은 그 5년 합(2026-12-17)
+// - 오른쪽: 설비 목록 — 변화 연도(목록 위 연도 단추 또는 기둥 위 숫자)를 고르면 그 해에 판정이 바뀌는 설비,
+//   기둥·표 칸을 고르면 그 해 그 상태 설비(둘은 함께 고르지 않음), 표 줄(묶음)로 더 좁힘,
+//   아무것도 안 고르면 5년 안에 판정이 바뀌는 설비(한 대 한 줄 — 두 번 바뀌는 설비는 합계에 두 번, 목록엔 한 번)
 // 데이터는 처음 펼칠 때 받고(`/api/equipment/projection-summary`), 메인 화면 데이터를 다시 받으면 새로 받는다.
 // 사업장·설비유형 필터는 equipmentIds(메인 화면 필터를 건 설비)로 건다 — KPI와 숫자가 같다.
 import { computed, ref, watch } from "vue";
@@ -14,6 +17,7 @@ import { statusBg, statusColor, statusLabel } from "../utils/statusStyle";
 import {
   DEFAULT_METRIC,
   STATUSES,
+  changeCounts,
   groupMatrix,
   metricTone,
   groupModes,
@@ -21,6 +25,8 @@ import {
   statusCounts,
   statusesLabel,
   toggleStatus,
+  transitionLabel,
+  transitions,
   trendCounts,
   yearLabels,
   type CellPick,
@@ -40,6 +46,7 @@ const cell = ref<CellPick | null>(null);
 const group = ref<GroupPick | null>(null);
 const mode = ref<GroupMode>("type");
 const metric = ref<EquipmentStatus[]>([...DEFAULT_METRIC]); // 표 숫자 기준(켠 상태들)
+const changeYear = ref<number | null>(null); // 목록: 그 해에 판정이 바뀌는 설비(null = 5년 전체)
 
 const STACK: EquipmentStatus[] = ["normal", "review", "replace"]; // 위에서 아래로 그린다(아래가 즉시교체)
 const CHART_PX = 190;
@@ -69,6 +76,7 @@ async function toggle() {
     // 다시 펼치면 숫자 기준은 기본값으로 — 고른 칸도 그 기준과 어긋나지 않게 지운다
     metric.value = [...DEFAULT_METRIC];
     cell.value = null;
+    changeYear.value = null;
   }
   if (open.value && (!summary.value || stale.value)) await load();
 }
@@ -95,9 +103,19 @@ const modes = computed(() => groupModes(visible.value));
 const activeMode = computed<GroupMode | null>(() => (modes.value.includes(mode.value) ? mode.value : (modes.value[0] ?? null)));
 const rows = computed(() => (activeMode.value ? groupMatrix(visible.value, activeMode.value, metric.value, years.value) : []));
 const rowMax = computed(() => Math.max(1, ...rows.value.flatMap((r) => r.values)));
-const list = computed(() => pickItems(visible.value, cell.value, group.value));
+const list = computed(() => pickItems(visible.value, cell.value, group.value, changeYear.value));
 const trends = computed(() => trendCounts(visible.value));
-const replaceDelta = computed(() => counts.value.replace[years.value] - counts.value.replace[0]);
+// 기둥 위 숫자 — 보이는 설비 전체 기준
+const changes = computed(() => changeCounts(visible.value, years.value));
+const sum = (values: number[]) => values.reduce((a, b) => a + b, 0);
+const changeSum = computed(() => ({ total: sum(changes.value.total), worse: sum(changes.value.worse), better: sum(changes.value.better) }));
+// 목록 위 연도 단추 숫자 — 표 줄(묶음)을 골랐으면 그 묶음 기준(목록 수와 같게)
+const groupItems = computed(() =>
+  group.value ? visible.value.filter((i) => (group.value!.mode === "type" ? i.ef_code : i.factory_code) === group.value!.key) : visible.value,
+);
+const yearChanges = computed(() => changeCounts(groupItems.value, years.value));
+const changedCount = computed(() => groupItems.value.filter((i) => i.first_change !== null).length);
+const yearIndexes = computed(() => Array.from({ length: years.value }, (_, i) => i + 1));
 
 // 필터가 바뀌어 고른 묶음이 사라지면 선택도 지운다
 watch([visible, activeMode], () => {
@@ -130,6 +148,13 @@ function pickCell(y: number, status: EquipmentStatus) {
   }
   metric.value = [status];
   cell.value = { year: y, statuses: [status] };
+  changeYear.value = null;
+}
+
+// 변화 연도 고르기(목록 위 단추·기둥 위 숫자) — 칸 선택은 푼다(뜻이 다른 목록이라 섞지 않음)
+function selectYear(y: number | null) {
+  changeYear.value = y;
+  cell.value = null;
 }
 
 // 상태 단추 — 고른 칸이 있으면 그 칸의 상태도 같이 바꿔 목록이 표 숫자와 맞게
@@ -148,6 +173,7 @@ function pickMatrix(key: string, y: number) {
   }
   group.value = { mode: activeMode.value, key };
   cell.value = { year: y, statuses: [...metric.value] };
+  changeYear.value = null;
 }
 
 function cellStyle(key: string, v: number, y: number) {
@@ -166,10 +192,23 @@ function groupLabel(g: GroupPick) {
 }
 
 const listTitle = computed(() => {
-  const parts: string[] = [];
-  if (group.value) parts.push(groupLabel(group.value));
-  if (cell.value) parts.push(`${cell.value.year === 0 ? "올해" : `${labels.value[cell.value.year]}년`} ${statusesLabel(cell.value.statuses)}`);
-  return cell.value ? `${parts.join(" · ")} ${list.value.length}대` : `${parts.length ? parts[0] + " · " : ""}변화 예상 설비 ${list.value.length}대`;
+  const prefix = group.value ? `${groupLabel(group.value)} · ` : "";
+  if (cell.value) {
+    return `${prefix}${cell.value.year === 0 ? "올해" : `${labels.value[cell.value.year]}년`} ${statusesLabel(cell.value.statuses)} ${list.value.length}대`;
+  }
+  const when = changeYear.value !== null ? `${labels.value[changeYear.value]}년` : `${lastLabel.value}년까지`;
+  return `${prefix}${when} 상태 변화 설비 ${list.value.length}대`;
+});
+
+// 제목 옆 작은 설명 — 연도를 고르면 악화·개선 수, 5년 전체면 두 번 이상 바뀌는 설비 수(합계가 목록 수보다 큰 이유)
+const listNote = computed(() => {
+  if (cell.value) return "";
+  if (changeYear.value !== null) {
+    const y = changeYear.value;
+    return `악화 ${yearChanges.value.worse[y]} · 개선 ${yearChanges.value.better[y]}`;
+  }
+  const multi = list.value.filter((i) => transitions(i).length > 1).length;
+  return multi ? `두 번 이상 바뀌는 설비 ${multi}대` : "";
 });
 
 function chip(status: EquipmentStatus) {
@@ -181,13 +220,29 @@ function metricStyle(status: EquipmentStatus) {
   return on ? { background: statusBg(status), color: statusColor(status), borderColor: statusColor(status) } : {};
 }
 
-function whenText(item: ProjectionSummaryItem) {
-  return item.first_change === null ? "변화 없음" : `${labels.value[item.first_change]}년 (+${item.first_change})`;
+// "바뀌는 해" 칸 — 연도를 골랐으면 그 해 변화, 아니면 첫 변화(+ 나머지 횟수). 악화는 빨강, 개선은 초록.
+function whenInfo(item: ProjectionSummaryItem) {
+  const all = transitions(item);
+  const t = changeYear.value !== null && !cell.value ? all.find((x) => x.year === changeYear.value) : all[0];
+  if (!t) return { year: "변화 없음", kindLabel: "", move: "", kind: "", title: "" };
+  const rest = changeYear.value !== null && !cell.value ? 0 : all.length - 1;
+  return {
+    year: `${labels.value[t.year]}년${rest ? ` 외 ${rest}회` : ""}`,
+    kindLabel: t.kind === "worse" ? "악화" : "개선",
+    move: transitionLabel(t),
+    kind: t.kind,
+    title: [...all.map((x) => `${labels.value[x.year]}년 ${transitionLabel(x)}`), ...item.change_labels].join(", "),
+  };
+}
+
+function changeTitle(y: number) {
+  return `${labels.value[y]}년 판정이 바뀐 설비 ${changes.value.total[y]}대(악화 ${changes.value.worse[y]} · 개선 ${changes.value.better[y]}) — 누르면 아래 목록`;
 }
 
 function clearAll() {
   cell.value = null;
   group.value = null;
+  changeYear.value = null;
 }
 </script>
 
@@ -211,11 +266,38 @@ function clearAll() {
       <div v-else-if="summary && visible.length === 0" class="proj-muted">선택한 사업장·설비유형에 설비가 없습니다.</div>
       <div v-else-if="summary" class="proj-groups">
         <div class="proj-group">
-          <div class="proj-title">연도별 상태 · {{ visible.length }}대</div>
+          <div class="proj-title">연도별 상태 · {{ visible.length }}대 <small>· 기둥 위 숫자는 전년 대비 상태가 바뀐 설비 수</small></div>
+          <!-- 기둥 위 숫자 줄(2026-12-17 A안) — 왼쪽 줄 이름, 오른쪽 5년 합. 기둥 높이(대수)와 다른 값이라 아래 점선으로 나눈다 -->
+          <div class="proj-grid proj-change-row">
+            <div class="proj-row-label">상태 변화 설비<small>(전년 대비)</small></div>
+            <template v-for="(label, y) in labels" :key="label">
+              <button
+                v-if="y > 0"
+                type="button"
+                class="proj-col-top"
+                :class="{ on: changeYear === y }"
+                :aria-pressed="changeYear === y"
+                :aria-label="changeTitle(y)"
+                :title="changeTitle(y)"
+                @click="selectYear(changeYear === y ? null : y)"
+              >
+                <b>{{ changes.total[y] }}</b>
+                <small>
+                  <span v-if="changes.worse[y]" class="worse">악화 {{ changes.worse[y] }}</span>
+                  <span v-if="changes.better[y]" class="better">개선 {{ changes.better[y] }}</span>
+                </small>
+              </button>
+              <div v-else class="proj-col-top none" title="올해는 비교할 앞 해가 없음">–</div>
+            </template>
+            <span class="proj-change-sum" :title="`5년 동안 판정 변화 ${changeSum.total}회(악화 ${changeSum.worse} · 개선 ${changeSum.better})`">
+              <small>5년 합</small>
+              {{ changeSum.total }}
+              <small v-if="changeSum.better" class="better">개선 {{ changeSum.better }}</small>
+            </span>
+          </div>
           <div class="proj-grid proj-chart">
             <div class="proj-axis-note">아래부터<br />즉시교체 · 교체검토 · 정상</div>
             <div v-for="(label, y) in labels" :key="label" class="proj-col">
-              <div class="proj-col-top">{{ counts.replace[y] }}</div>
               <button
                 v-for="s in STACK"
                 :key="s"
@@ -228,12 +310,12 @@ function clearAll() {
                 @click="pickCell(y, s)"
               />
             </div>
-            <div class="proj-axis-note right">즉시교체<br />5년 증감</div>
+            <span />
           </div>
           <div class="proj-grid proj-labels">
             <span />
-            <span v-for="(label, y) in labels" :key="label" :class="{ on: cell?.year === y }">{{ label }}</span>
-            <span class="proj-delta">{{ replaceDelta > 0 ? "+" : "" }}{{ replaceDelta }}</span>
+            <span v-for="(label, y) in labels" :key="label" :class="{ on: cell?.year === y || changeYear === y }">{{ label }}</span>
+            <span />
           </div>
 
           <template v-if="activeMode">
@@ -291,6 +373,28 @@ function clearAll() {
 
         <div class="proj-group proj-list-box">
           <div class="proj-title">설비 목록</div>
+          <div class="proj-years" role="group" aria-label="상태가 바뀌는 해">
+            <button
+              type="button"
+              class="proj-year-btn"
+              :class="{ on: !cell && changeYear === null }"
+              :aria-pressed="!cell && changeYear === null"
+              @click="selectYear(null)"
+            >
+              {{ lastLabel }}년까지 <b>{{ changedCount }}</b>
+            </button>
+            <button
+              v-for="y in yearIndexes"
+              :key="y"
+              type="button"
+              class="proj-year-btn"
+              :class="{ on: !cell && changeYear === y }"
+              :aria-pressed="!cell && changeYear === y"
+              @click="selectYear(y)"
+            >
+              {{ labels[y] }} <b>{{ yearChanges.total[y] }}</b>
+            </button>
+          </div>
           <div v-if="cell || group" class="proj-chips">
             <button v-if="cell" type="button" class="proj-chip" @click="cell = null">
               {{ cell.year === 0 ? "올해" : `${labels[cell.year]}년` }} · {{ statusesLabel(cell.statuses) }} <span aria-hidden="true">✕</span>
@@ -300,9 +404,9 @@ function clearAll() {
             </button>
             <button type="button" class="proj-link" @click="clearAll">모두 지우기</button>
           </div>
-          <div class="proj-list-title">{{ listTitle }}</div>
+          <div class="proj-list-title">{{ listTitle }} <small v-if="listNote">{{ listNote }}</small></div>
           <div class="proj-list-head">
-            <span>설비</span><span>올해 → {{ lastLabel }}</span><span>처음 바뀌는 해</span><span class="num">POF 올해 → {{ lastLabel }}</span>
+            <span>설비</span><span>올해 → {{ lastLabel }}</span><span>바뀌는 해</span><span class="num">POF 올해 → {{ lastLabel }}</span>
           </div>
           <div class="proj-list">
             <button v-for="item in list" :key="item.equipment_id" type="button" class="proj-item" @click="emit('select', item.equipment_id)">
@@ -312,7 +416,10 @@ function clearAll() {
                 <span aria-hidden="true">→</span>
                 <span class="proj-status" :style="chip(item.statuses[item.statuses.length - 1])">{{ statusLabel(item.statuses[item.statuses.length - 1]) }}</span>
               </span>
-              <span class="proj-item-when" :title="item.change_labels.join(', ')">{{ whenText(item) }}</span>
+              <span class="proj-item-when" :title="whenInfo(item).title">
+                {{ whenInfo(item).year }}<b v-if="whenInfo(item).kindLabel" :class="whenInfo(item).kind"> · {{ whenInfo(item).kindLabel }}</b>
+                <small v-if="whenInfo(item).move">{{ whenInfo(item).move }}</small>
+              </span>
               <span class="num mono">{{ formatScore(item.pof[0]) }} → {{ formatScore(item.pof[item.pof.length - 1]) }}</span>
             </button>
             <div v-if="list.length === 0" class="proj-muted pad">해당하는 설비가 없습니다.</div>
@@ -393,9 +500,33 @@ function clearAll() {
   grid-template-columns: 120px repeat(6, minmax(0, 1fr)) 52px;
   gap: 6px;
 }
+.proj-title small {
+  font-size: 11px;
+  font-weight: 500;
+  color: #6b7380;
+}
+.proj-change-row {
+  align-items: stretch;
+  padding-bottom: 4px;
+  margin-bottom: 4px;
+  border-bottom: 1px dashed #d8dbe2;
+}
+.proj-row-label {
+  align-self: center;
+  font-size: 11px;
+  font-weight: 700;
+  color: #1a2230;
+  line-height: 1.3;
+}
+.proj-row-label small {
+  display: block;
+  font-size: 10px;
+  font-weight: 500;
+  color: #6b7380;
+}
 .proj-chart {
   align-items: end;
-  height: 226px;
+  height: 196px;
   border-bottom: 1px solid #c7ccd3;
   padding-bottom: 2px;
 }
@@ -415,11 +546,94 @@ function clearAll() {
   gap: 2px;
 }
 .proj-col-top {
-  text-align: center;
-  font-size: 11px;
-  font-weight: 700;
-  color: #a12e22;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-height: 30px;
   margin-bottom: 2px;
+  padding: 1px 0;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  background: transparent;
+  font: 700 11px "IBM Plex Sans", system-ui, sans-serif;
+  color: #1a2230;
+  line-height: 1.25;
+  cursor: pointer;
+}
+button.proj-col-top:hover {
+  background: #f2f4f7;
+}
+.proj-col-top.on {
+  border-color: #1a2230;
+  background: #f2f4f7;
+}
+.proj-col-top.none {
+  justify-content: flex-start;
+  color: #b4bac4;
+  cursor: default;
+}
+.proj-col-top small {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0 4px;
+  font-size: 9.5px;
+  font-weight: 600;
+}
+.worse {
+  color: #a12e22;
+}
+.better {
+  color: #146b45;
+}
+.proj-change-sum {
+  align-self: center;
+  text-align: right;
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 13px;
+  font-weight: 700;
+  color: #1a2230;
+  line-height: 1.2;
+}
+.proj-change-sum small {
+  display: block;
+  font: 600 9.5px "IBM Plex Sans", system-ui, sans-serif;
+  color: #6b7380;
+}
+.proj-change-sum small.better {
+  color: #146b45;
+}
+.proj-years {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.proj-year-btn {
+  min-height: 28px;
+  padding: 0 9px;
+  border: 1px solid #d8dbe2;
+  border-radius: 999px;
+  background: #fff;
+  font: 500 12px "IBM Plex Sans", system-ui, sans-serif;
+  color: #4a5361;
+  cursor: pointer;
+}
+.proj-year-btn b {
+  margin-left: 2px;
+  color: #1a2230;
+}
+.proj-year-btn.on {
+  border-color: #1a2230;
+  background: #1a2230;
+  color: #fff;
+}
+.proj-year-btn.on b {
+  color: #fff;
+}
+.proj-year-btn:focus-visible,
+.proj-col-top:focus-visible {
+  outline: 2px solid #1f5fa8;
+  outline-offset: 2px;
 }
 .proj-seg {
   display: block;
@@ -591,10 +805,16 @@ function clearAll() {
   font-size: 14px;
   font-weight: 700;
 }
+.proj-list-title small {
+  margin-left: 4px;
+  font-size: 11px;
+  font-weight: 500;
+  color: #6b7380;
+}
 .proj-list-head,
 .proj-item {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr) 86px 104px;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 118px 96px;
   gap: 8px;
   align-items: center;
 }
@@ -645,6 +865,13 @@ function clearAll() {
 }
 .proj-item-when {
   color: #4a5361;
+  line-height: 1.3;
+}
+.proj-item-when small {
+  display: block;
+  font-size: 10.5px;
+  color: #6b7380;
+  white-space: nowrap;
 }
 .num {
   text-align: right;

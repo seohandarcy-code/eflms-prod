@@ -4,6 +4,7 @@
 이 파일은 원본 계산 양식에 EFLMS 시스템(backend/app/equipment_types/ef4_switchgear.py)이 실제로 쓰는 계산 규칙을
 반영한 참고용 수정본이다. 같은 입력이면 시스템과 계산 결과가 똑같다(backend/tests/test_reference_revised.py).
 원본과 달라진 곳에는 `# 시스템:` 주석을 달았다. 전체 목록은 ref_data_revised/README.md.
+2026-12-16 수배전반 로직 개정(사용자 수정본 schema_eflms_subaejeon_revised_1216.py)을 그대로 옮겼다 — 이 파일이 EF4 계산 기준.
 
 공통 반영 사항
 - 감점은 소수를 포함해 계산한다 — 감점을 정수로 만들던 floor()/round()/int()를 뺐다(2026-11-19).
@@ -116,9 +117,33 @@ INPUT_COLUMNS = [
         "dtype": "date",
         "generator": lambda: date(2005, 1, 1) + timedelta(days=random.randint(0, 3650)),
     },
+    # {
+    #     "name": "part_thermal_chk",
+    #     "label": "각종부품열화여부점검결과",
+    #     "dtype": "str",
+    #     "generator": lambda: random.choice(["양호"]),
+    # },
     {
         "name": "part_thermal_chk",
-        "label": "각종부품열화여부점검결과",
+        "label": "BUSBAR/고압케이블열화여부",
+        "dtype": "str",
+        "generator": lambda: random.choice(["양호"]),
+    },
+    {
+        "name": "part_thermal_chk2",
+        "label": "CT/PT(GPT)열화여부",
+        "dtype": "str",
+        "generator": lambda: random.choice(["양호"]),
+    },
+    {
+        "name": "part_thermal_chk3",
+        "label": "S.A열화여부",
+        "dtype": "str",
+        "generator": lambda: random.choice(["양호"]),
+    },
+    {
+        "name": "part_thermal_chk4",
+        "label": "제어회로열화여부",
         "dtype": "str",
         "generator": lambda: random.choice(["양호"]),
     },
@@ -144,7 +169,7 @@ INPUT_COLUMNS = [
         "name": "load_chk",
         "label": "부하율",
         "dtype": "float",
-        "generator": lambda: random.randint(0, 80)/100,
+        "generator": lambda: random.randint(0, 80)/1.0,
     },
     {
         "name": "ex_box_chk",
@@ -165,6 +190,12 @@ INPUT_COLUMNS = [
         "generator": lambda: random.choice(["양호"]),
     },
     {
+        "name": "cb_ctrl_chk",
+        "label": "차단기장기미조작(3년이내)점검",
+        "dtype": "str",
+        "generator": lambda: random.choice(["A","B"]),
+    },
+    {
         "name": "eqp_disting",
         "label": "설비식별",
         "dtype": "str",
@@ -176,12 +207,12 @@ INPUT_COLUMNS = [
         "dtype": "str",
         "generator": lambda: random.choice(["1F","2F","3F"]),
     },
-    {
-        "name": "scale_dam_chk",
-        "label": "피해규모점검결과",
-        "dtype": "float",
-        "generator": lambda: random.randint(0, 90000)/100,
-    },
+    # {
+    #     "name": "scale_dam_chk",
+    #     "label": "피해규모점검결과",
+    #     "dtype": "float",
+    #     "generator": lambda: random.randint(0, 90000)/100,
+    # },
     {
         "name": "install_building",
         "label": "설치건물",
@@ -201,35 +232,48 @@ INPUT_COLUMNS = [
         "generator": lambda: random.choice(["생산","비생산"]),
     },
     {
-        "name": "op_chk",
-        "label": "상시가동여부점검결과",
+        "name": "op_chk_type",
+        "label": "계통내판넬구분",
         "dtype": "str",
-        "generator": lambda: random.choice(["가동","비가동"]),
+        "generator": lambda: random.choice(["Q단 Feeder","ECB","DS"]),
     },
+    # {
+    #     "name": "op_chk",
+    #     "label": "상시가동여부점검결과",
+    #     "dtype": "str",
+    #     "generator": lambda: random.choice(["가동","비가동"]),
+    # },
     {
         "name": "replace_chk",
         "label": "교체비용점검결과",
         "dtype": "float",
         "generator": lambda: random.choice([0,0.3,0.4,0.8,1.2]),
     },
-    {
-        "name": "recovery_time_chk",
-        "label": "복구시부하정상동작시간점검결과",
-        "dtype": "float",
-        "generator": lambda: random.choice([0,0.5]),
-    },
-    {
-        "name": "replace_time_chk",
-        "label": "설비교체기간점검결과",
-        "dtype": "int",
-        "generator": lambda: random.choice([28]),
-    },
+    # {
+    #     "name": "recovery_time_chk",
+    #     "label": "복구시부하정상동작시간점검결과",
+    #     "dtype": "float",
+    #     "generator": lambda: random.choice([0,0.5]),
+    # },
+    # {
+    #     "name": "replace_time_chk",
+    #     "label": "설비교체기간점검결과",
+    #     "dtype": "int",
+    #     "generator": lambda: random.choice([28]),
+    # },
     {
         "name": "reliability",
         "label": "공급신뢰도(이중화여부)",
         "dtype": "str",
-        "generator": lambda: random.choice(["O","X"]),
+        "generator": lambda: random.choice(["A","B","C"]),
     },
+
+    # {
+    #     "name": "reliability",
+    #     "label": "공급신뢰도(이중화여부)",
+    #     "dtype": "str",
+    #     "generator": lambda: random.choice(["O","X"]),
+    # },
     {
         "name": "ato",
         "label": "ato구성여부",
@@ -255,11 +299,19 @@ INPUT_COLUMNS = [
         "generator": lambda: random.choice(["미적용"]),
     },
     {
-        "name": "part_shortage",
-        "label": "부품단종여부",
+        "name": "part_shortage_type",
+        "label": "부품단종여부구분",
         "dtype": "str",
-        "generator": lambda: random.choice(["공급가능"]),
+        "generator": lambda: random.choice(["Q단 Feeder","ECB","DS"]),
     },
+    # {
+    #     "name": "part_shortage",
+    #     "label": "부품단종여부",
+    #     "dtype": "str",
+    #     "generator": lambda: random.choice(["공급가능"]),
+    # },
+
+
 ]
 
 
@@ -315,10 +367,21 @@ INPUT_COLUMNS = [
 #      (계산은 리스트에 적힌 순서대로 진행됩니다)
 #
 # ▶ 엑셀 수식 → 파이썬 변환 예시 100선은 이 파일 맨 아래 "부록" 섹션 참고
+def part_thermal_chk_total_cal(row):
+    a = row["part_thermal_chk"]
+    b = row["part_thermal_chk2"]
+    c = row["part_thermal_chk3"]
+    d = row["part_thermal_chk4"]
+    if a == '불량': return '불량'
+    if b == '불량': return '불량'
+    if c == '불량': return '불량'
+    if d == '불량': return '불량'
+    return '양호'
+
 def part_thermal_chk_minus_cal(row):
-    s = row["part_thermal_chk"]
+    s = row["part_thermal_chk_total"]
     if s == '양호': return 0
-    return -4
+    return -1
 
 def elec_room_avg_temp_minus_cal(row):
     s = row["elec_room_avg_temp"]
@@ -327,20 +390,27 @@ def elec_room_avg_temp_minus_cal(row):
 
 def temp_diff_chk_minus_cal(row):
     s = row["temp_diff_chk"]
-    if s > 5: return -8
-    if s > 3: return -4
+    if s > 10: return -4
+    if s > 5: return -2
     return 0
+
+# def max_temp_chk_minus_cal(row):
+#     s = row["max_temp_chk"]
+#     if s > 40: return -8
+#     if s > 30: return -4
+#     return 0
 
 def max_temp_chk_minus_cal(row):
     s = row["max_temp_chk"]
-    if s > 40: return -8
-    if s > 30: return -4
+    if s > 70: return -8
+    if s > 50: return -4
     return 0
 
 def load_minus_cal(row):
     s = row["load_chk"]
-    if s > 0.8: return -8
-    if s > 0.5: return -4
+    if s > 90: return -6
+    if s > 70: return -4
+    if s > 50: return -2
     return 0
 
 def ex_box_chk_minus_cal(row):
@@ -358,16 +428,22 @@ def bolt_chk_minus_cal(row):
     if s == '양호': return 0
     return -1
 
+def cb_ctrl_chk_minus_cal(row):
+    s = row["cb_ctrl_chk"]
+    if s == 'A': return 0
+    if s == 'B': return -2
+    return 0
+
 def pof_minus_cal(row):
     return (
         row["durability_minus"]+row["thermal_minus"]+row["phy_minus"]
     )
 
-def scale_dam_chk_minus_cal(row):
-    s = row["scale_dam_chk"]
-    if s > 5000: return -30
-    if s >= 0: return (-6)*s/1000  # 시스템: 소수 그대로(원본 round)
-    return 0
+# def scale_dam_chk_minus_cal(row):
+#     s = row["scale_dam_chk"]
+#     if s > 5000: return -30
+#     if s >= 0: return (-6)*s/1000  # 시스템: 소수 그대로(원본 round)
+#     return 0
 
 def install_building_minus_cal(row):
     s = row["install_building"]
@@ -389,9 +465,24 @@ def prod_chk_minus_cal(row):
     if s == '생산': return -4
     return 0
 
+def op_chk_cal(row):
+    s = row["op_chk_type"]
+    if s == 'K단 메인': return "A"
+    if s == 'K단 Feeder': return "B"
+    if s == 'Q단 메인': return "B"
+    if s == 'Q단 Feeder': return "C"
+    if s == 'ECB(ATO용)': return "D"
+    if s == 'ECB': return "E"
+    if s == 'DS': return "E"
+    return ""
+
 def op_chk_minus_cal(row):
     s = row["op_chk"]
-    if s == '가동': return -3
+    if s == 'A': return -8
+    if s == 'B': return -6
+    if s == 'C': return -4
+    if s == 'D': return -2
+    if s == 'E': return 0
     return 0
 
 def replace_chk_minus_cal(row):
@@ -400,19 +491,37 @@ def replace_chk_minus_cal(row):
     if s > 0.5: return -2
     return 0
 
-def recovery_time_chk_minus_cal(row):
-    s = row["recovery_time_chk"]
-    if s > 5: return -9
-    if s > 1: return -6
-    if s > 0: return -3
-    return 0
+# def recovery_time_chk_minus_cal(row):
+#     s = row["recovery_time_chk"]
+#     if s > 5: return -9
+#     if s > 1: return -6
+#     if s > 0: return -3
+#     return 0
+
+def replace_time_chk_cal(row):
+    s = row["op_chk_type"]
+    if s == 'K단 메인': return 6
+    if s == 'K단 Feeder': return 6
+    if s == 'Q단 메인': return 6
+    if s == 'Q단 Feeder': return 4
+    if s == 'ECB(ATO용)': return 6
+    if s == 'ECB': return 6
+    if s == 'DS': return 2
+    return ""
 
 def replace_time_chk_minus_cal(row):
     s = row["replace_time_chk"]
-    if s > 30: return -6
-    if s > 10: return -4
-    if s > 1: return -2
-    return 0
+    if s <= 1: return 0
+    if s <= 2: return -2
+    if s <= 4: return -4
+    return -6
+
+# def replace_time_chk_minus_cal(row):
+#     s = row["replace_time_chk"]
+#     if s > 30: return -6
+#     if s > 10: return -4
+#     if s > 1: return -2
+#     return 0
 
 def cof_minus_cal(row):
     return (
@@ -421,8 +530,10 @@ def cof_minus_cal(row):
 
 def reliability_minus_cal(row):
     s = row["reliability"]
-    if s == 'X': return -4
-    return 0
+    if s == 'A': return 0
+    if s == 'B': return -4
+    if s == 'C': return -8
+    return -8
 
 def ato_minus_cal(row):
     s = row["ato"]
@@ -444,10 +555,29 @@ def online_diag_minus_cal(row):
     if s == '미적용': return -2
     return 0
 
+def part_shortage_cal(row):
+    a = row["part_shortage_type"]
+    b = row["operation_start_year"]
+    if a == "DS" or (a == "Q단 Feeder" and b >= 2003): 
+        return 'A'
+    elif a in ["K단 메인", "K단 Feeder","Q단 메인", "ECB(ATO용)", "ECB"]:
+        if b < 2000:
+            return 'C'
+        else:
+            return 'B'
+    return "B"
+
 def part_shortage_minus_cal(row):
     s = row["part_shortage"]
-    if s == '공급가능': return 0
-    return -1
+    if s == 'A': return 0
+    if s == 'B': return -2
+    if s == 'C': return -4
+    return 0
+
+# def part_shortage_minus_cal(row):
+#     s = row["part_shortage"]
+#     if s == '공급가능': return 0
+#     return -1
 
 def ct_use_cal(row):
     s = row["operation_start_year"]
@@ -471,8 +601,12 @@ def lighting_use_cal(row):
 
 def spec_use_minus_cal(row):
     s = row["longlife_fan_use"]
-    t = row["lighting_use"]
-    if s == '적용' and t == "적용": return 0
+    if s == '적용' : return 0
+    return -1
+
+def spec_use2_minus_cal(row):
+    s = row["lighting_use"]
+    if s == '적용' : return 0
     return -1
 
 def dof_minus_cal(row):
@@ -521,7 +655,8 @@ CALCULATED_COLUMNS = [
         "label": "차단기고장확률감점",
         "dtype": "float",
         # 엑셀 수식 예시: =TODAY()-시작일
-        "formula":lambda row: (row["cb_stat"] - 1) * 100 * 4.5,  # 시스템: 소수 그대로(원본 round)
+        # "formula":lambda row: (row["cb_stat"] - 1) * 100 * 4.5,  # 시스템: 소수 그대로(원본 round)
+        "formula":lambda row: (row["cb_stat"] - 1) * 100 * 3,  # 시스템: 소수 그대로(원본 round)
     },
     {
         "name": "durability_minus",
@@ -530,6 +665,13 @@ CALCULATED_COLUMNS = [
         # 엑셀 수식 예시: =IF(진행률=100,"완료",IF(상태="보류","보류","진행중"))
         # progress_rate(위에서 계산됨)를 참조하는 예시
         "formula": lambda row: row["age_minus"] + row["cb_stat_minus"],
+    },
+    {
+        "name": "part_thermal_chk_total",
+        "label": "각종부품열화여부점검종합결과",
+        "dtype": "str",
+        # 엑셀 수식 예시: =TODAY()-시작일
+        "formula": part_thermal_chk_total_cal,
     },
     {
         "name": "part_thermal_chk_minus",
@@ -598,12 +740,19 @@ CALCULATED_COLUMNS = [
         "formula": bolt_chk_minus_cal,
     },
     {
+        "name": "cb_ctrl_chk_minus",
+        "label": "차단기장기미조작(3년이내)감점",
+        "dtype": "float",
+        # 엑셀 수식 예시: =TODAY()-시작일
+        "formula": cb_ctrl_chk_minus_cal,
+    },
+    {
         "name": "phy_minus",
         "label": "물리적요소감점",
         "dtype": "float",
         # 엑셀 수식 예시: =IF(진행률=100,"완료",IF(상태="보류","보류","진행중"))
         # progress_rate(위에서 계산됨)를 참조하는 예시
-        "formula": lambda row: row["ex_box_chk_minus"] + row["noise_chk_minus"]+ row["bolt_chk_minus"],
+        "formula": lambda row: row["ex_box_chk_minus"] + row["noise_chk_minus"]+ row["bolt_chk_minus"]+ row["cb_ctrl_chk_minus"],
     },
     {
         "name": "pof_minus",
@@ -621,13 +770,13 @@ CALCULATED_COLUMNS = [
         # progress_rate(위에서 계산됨)를 참조하는 예시
         "formula": lambda row: 100 + row["pof_minus"],
     },
-    {
-        "name": "scale_dam_chk_minus",
-        "label": "피해규모감점",
-        "dtype": "float",
-        # 엑셀 수식 예시: =TODAY()-시작일
-        "formula": scale_dam_chk_minus_cal,
-    },
+    # {
+    #     "name": "scale_dam_chk_minus",
+    #     "label": "피해규모감점",
+    #     "dtype": "float",
+    #     # 엑셀 수식 예시: =TODAY()-시작일
+    #     "formula": scale_dam_chk_minus_cal,
+    # },
     {
         "name": "install_building_minus",
         "label": "설치건물감점",
@@ -648,8 +797,9 @@ CALCULATED_COLUMNS = [
         "dtype": "float",
         # 엑셀 수식 예시: =IF(진행률=100,"완료",IF(상태="보류","보류","진행중"))
         # progress_rate(위에서 계산됨)를 참조하는 예시
-        "formula": lambda row: row["scale_dam_chk_minus"] + row["install_building_minus"]
-                             + row["sup_sys_chk_minus"],
+        # "formula": lambda row: row["scale_dam_chk_minus"] + row["install_building_minus"]
+        #                      + row["sup_sys_chk_minus"],
+        "formula": lambda row: row["install_building_minus"] + row["sup_sys_chk_minus"],
     },
     {
         "name": "prod_chk_minus",
@@ -659,8 +809,15 @@ CALCULATED_COLUMNS = [
         "formula": prod_chk_minus_cal,
     },
     {
+        "name": "op_chk",
+        "label": "계통내판넬구분점검결과",
+        "dtype": "str",
+        # 엑셀 수식 예시: =TODAY()-시작일
+        "formula": op_chk_cal,
+    },
+    {
         "name": "op_chk_minus",
-        "label": "상시가동여부감점",
+        "label": "계통내판넬구분감점",
         "dtype": "float",
         # 엑셀 수식 예시: =TODAY()-시작일
         "formula": op_chk_minus_cal,
@@ -680,12 +837,19 @@ CALCULATED_COLUMNS = [
         # progress_rate(위에서 계산됨)를 참조하는 예시
         "formula": lambda row: row["prod_chk_minus"] + row["op_chk_minus"]+ row["replace_chk_minus"],
     },
+    # {
+    #     "name": "recovery_time_chk_minus",
+    #     "label": "복구시부하정상동작시간감점",
+    #     "dtype": "float",
+    #     # 엑셀 수식 예시: =TODAY()-시작일
+    #     "formula": recovery_time_chk_minus_cal,
+    # },
     {
-        "name": "recovery_time_chk_minus",
-        "label": "복구시부하정상동작시간감점",
+        "name": "replace_time_chk",
+        "label": "설비교체기간점검",
         "dtype": "float",
         # 엑셀 수식 예시: =TODAY()-시작일
-        "formula": recovery_time_chk_minus_cal,
+        "formula": replace_time_chk_cal,
     },
     {
         "name": "replace_time_chk_minus",
@@ -700,7 +864,8 @@ CALCULATED_COLUMNS = [
         "dtype": "float",
         # 엑셀 수식 예시: =IF(진행률=100,"완료",IF(상태="보류","보류","진행중"))
         # progress_rate(위에서 계산됨)를 참조하는 예시
-        "formula": lambda row: row["recovery_time_chk_minus"] + row["replace_time_chk_minus"],
+        # "formula": lambda row: row["recovery_time_chk_minus"] + row["replace_time_chk_minus"],
+        "formula": lambda row: row["replace_time_chk_minus"],
     },
     {
         "name": "cof_minus",
@@ -778,6 +943,13 @@ CALCULATED_COLUMNS = [
                             + row["online_diag_minus"],
     },
     {
+        "name": "part_shortage",
+        "label": "부품단종여부점검",
+        "dtype": "str",
+        # 엑셀 수식 예시: =TODAY()-시작일
+        "formula": part_shortage_cal,
+    },
+    {
         "name": "part_shortage_minus",
         "label": "부품단종여부감점",
         "dtype": "float",
@@ -814,10 +986,17 @@ CALCULATED_COLUMNS = [
     },
     {
         "name": "spec_use_minus",
-        "label": "스펙강화(장수명FAN,조명등)감점",
+        "label": "스펙강화(장수명FAN)감점",
         "dtype": "float",
         # 엑셀 수식 예시: =TODAY()-시작일
         "formula": spec_use_minus_cal,
+    },
+    {
+        "name": "spec_use2_minus",
+        "label": "스펙강화(조명등)감점",
+        "dtype": "float",
+        # 엑셀 수식 예시: =TODAY()-시작일
+        "formula": spec_use2_minus_cal,
     },
     {
         "name": "dof_recov_minus",
@@ -826,7 +1005,7 @@ CALCULATED_COLUMNS = [
         # 엑셀 수식 예시: =IF(진행률=100,"완료",IF(상태="보류","보류","진행중"))
         # progress_rate(위에서 계산됨)를 참조하는 예시
         "formula": lambda row: row["part_shortage_minus"] + row["ct_use_minus"]
-                            + row["spec_use_minus"],
+                            + row["spec_use_minus"] + row["spec_use2_minus"],
     },
     {
         "name": "dof_minus",

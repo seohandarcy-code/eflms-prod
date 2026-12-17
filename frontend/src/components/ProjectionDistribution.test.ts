@@ -45,8 +45,11 @@ describe("ProjectionDistribution", () => {
     await flushPromises();
     expect(fetchProjectionSummary).toHaveBeenCalledTimes(1);
     expect(w.find(".proj-toggle").text()).toContain("접기");
-    expect(w.find(".proj-list-title").text()).toBe("변화 예상 설비 3대");
-    expect(w.findAll(".proj-col-top").map((e) => e.text())).toEqual(["1", "2", "2", "3", "3", "3"]);
+    expect(w.find(".proj-list-title").text()).toBe("2031년까지 상태 변화 설비 3대");
+    // 기둥 위 숫자 = 그 해 판정이 바뀐 설비 수(올해는 –)
+    expect(w.findAll(".proj-col-top").map((e) => e.find("b").exists() ? e.find("b").text() : e.text())).toEqual(["–", "1", "1", "1", "0", "0"]);
+    expect(w.find(".proj-change-sum").text().replace(/\s+/g, " ")).toBe("5년 합 3");
+    expect(w.find(".proj-row-label").text()).toBe("상태 변화 설비(전년 대비)");
     await w.find(".proj-toggle").trigger("click");
     await w.find(".proj-toggle").trigger("click");
     await flushPromises();
@@ -81,9 +84,27 @@ describe("ProjectionDistribution", () => {
     expect(w.find(".proj-list-title").text()).toBe("배터리 · 2029년 즉시교체 2대");
     expect(w.findAll(".proj-chip").map((c) => c.text())).toEqual(["2029년 · 즉시교체 ✕", "배터리 ✕"]);
     await w.findAll(".proj-chip")[0].trigger("click");
-    expect(w.find(".proj-list-title").text()).toBe("배터리 · 변화 예상 설비 1대");
+    expect(w.find(".proj-list-title").text()).toBe("배터리 · 2031년까지 상태 변화 설비 1대");
     await w.find(".proj-link").trigger("click");
-    expect(w.find(".proj-list-title").text()).toBe("변화 예상 설비 3대");
+    expect(w.find(".proj-list-title").text()).toBe("2031년까지 상태 변화 설비 3대");
+  });
+
+  it("picks a change year from the year buttons or the number above a column", async () => {
+    const w = await openPanel();
+    const years = () => w.findAll(".proj-year-btn").map((b) => b.text().replace(/\s+/g, " "));
+    expect(years()).toEqual(["2031년까지 3", "2027 1", "2028 1", "2029 1", "2030 0", "2031 0"]);
+    await w.findAll(".proj-year-btn")[2].trigger("click"); // 2028
+    expect(w.find(".proj-list-title").text()).toBe("2028년 상태 변화 설비 1대 악화 1 · 개선 0");
+    expect(w.findAll(".proj-item").map((i) => i.find(".proj-item-when").text().replace(/\s+/g, " "))).toEqual(["2028년 · 악화정상→교체검토"]);
+    // 기둥 칸을 고르면 변화 연도는 풀린다
+    await w.find('button[aria-label="2029 즉시교체 3대"]').trigger("click");
+    expect(w.findAll(".proj-year-btn.on")).toHaveLength(0);
+    // 기둥 위 숫자를 누르면 그 연도가 다시 골라지고 칸 선택은 풀린다
+    await w.findAll(".proj-col-top")[3].trigger("click"); // 2029
+    expect(w.find(".proj-list-title").text()).toBe("2029년 상태 변화 설비 1대 악화 1 · 개선 0");
+    expect(w.find(".proj-chips").exists()).toBe(false);
+    await w.findAll(".proj-col-top")[3].trigger("click"); // 다시 누르면 전체
+    expect(w.find(".proj-list-title").text()).toBe("2031년까지 상태 변화 설비 3대");
   });
 
   it("shows the table only for 2+ types or sites, with tabs when both", async () => {

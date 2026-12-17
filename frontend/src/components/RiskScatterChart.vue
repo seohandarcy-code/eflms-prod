@@ -204,18 +204,29 @@ function buildTraces(list: EquipmentSummary[], selectedId: number | null, view: 
 
 const AXIS_STYLE = { range: [0, 100], backgroundcolor: "#F4F5F7", gridcolor: "#E2E5EA", zerolinecolor: "#C7CCD3" };
 
+// 3D 시작 상자 배율: 칸 폭이 SCENE_FULL_WIDTH 이상이면 최대, 좁으면 폭에 비례해 줄인다(칸 높이 480px 기준 값).
+const SCENE_RATIO_MAX = 1.2;
+const SCENE_FULL_WIDTH = 560;
+
+function sceneRatio(width: number): number {
+  if (!width) return SCENE_RATIO_MAX;
+  return Math.round(SCENE_RATIO_MAX * Math.min(1, width / SCENE_FULL_WIDTH) * 100) / 100;
+}
+
 const layout3d: Partial<Layout> = {
   autosize: true,
   margin: { l: 0, r: 0, t: 10, b: 0 },
   paper_bgcolor: "rgba(0,0,0,0)",
+  // 범례는 그림 안 오른쪽 위에 겹쳐 둔다 — 기본 위치(바깥 오른쪽)면 Plotly가 범례 폭만큼 3D 영역을 줄여
+  // 그림이 왼쪽으로 쏠리고, 키우면 오른쪽이 잘린다(2026-12-17).
+  legend: { x: 1, xanchor: "right", y: 1, yanchor: "top", bgcolor: "rgba(255,255,255,0.7)" },
   scene: {
-    // 축 이름에 한글이 붙어 길어서 상자를 0.8배로 줄이고 카메라 중심을 살짝 옮겨 세 축 제목이 잘리지 않게 한다.
-    // Stage 28: POF를 세로(z)로 세우고, 바닥(COF·DOF)을 비스듬히 내려다보는 각도로 시작한다.
-    // 직교 투영에선 center→eye 거리가 곧 시작 배율 — 처음 시안보다 약 25% 당겨 상자를 크게 보여준다.
-    // 그림이 왼쪽으로 쏠리지 않게 center와 eye를 같은 만큼 화면 왼쪽 방향(COF−, DOF+)으로 옮겨 각도는 두고 그림만 오른쪽으로 보낸다.
-    // (center→eye = (-0.75, -1.28, 0.75), 이동량 (-0.052, +0.029, 0))
+    // Stage 28: POF를 세로(z)로 세우고, 바닥(COF·DOF)을 비스듬히 내려다보는 각도로 시작한다(center→eye = (-0.75, -1.28, 0.75)).
+    // 시작 크기는 상자 배율 aspectratio로 정한다(2026-12-17) — 직교 투영은 칸 높이에 맞춰 그리고 center→eye 거리로는 크기가 바뀌지 않는다.
+    // 칸 폭이 넉넉하면 SCENE_RATIO_MAX, 좁으면 폭에 맞춰 줄여 축 제목·눈금이 잘리지 않게 한다(sceneRatio).
+    // center·eye를 같은 만큼 COF−·DOF+ 쪽으로 조금 옮겨(각도 유지) 그림이 칸 가운데에 오게 한다.
     aspectmode: "manual",
-    aspectratio: { x: 0.8, y: 0.8, z: 0.8 },
+    aspectratio: { x: SCENE_RATIO_MAX, y: SCENE_RATIO_MAX, z: SCENE_RATIO_MAX },
     xaxis: { title: { text: `COF(${AXIS_NAME.cof})` }, ...AXIS_STYLE },
     yaxis: { title: { text: `DOF(${AXIS_NAME.dof})` }, ...AXIS_STYLE },
     zaxis: { title: { text: `POF(${AXIS_NAME.pof})` }, ...AXIS_STYLE },
@@ -224,12 +235,13 @@ const layout3d: Partial<Layout> = {
     // 확대가 순수한 배율 변경이라 이 문제가 없다.
     // (plotly.js 타입 정의에 projection이 아직 없어 캐스팅— 런타임에는 정식 지원되는 옵션)
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    camera: { eye: { x: -0.762, y: -1.251, z: 0.71 }, center: { x: -0.012, y: 0.029, z: -0.04 }, projection: { type: "orthographic" } } as any,
+    camera: { eye: { x: -0.81, y: -1.245, z: 0.71 }, center: { x: -0.06, y: 0.035, z: -0.04 }, projection: { type: "orthographic" } } as any,
   },
 };
 
 // 평면 보기(Stage 28): 판정 구역 색 띠 + 기본 기준 실선(60/40) + 가로축 60 초과 구역의 완화 기준 점선(50/30).
-const X_RANGE: [number, number] = [-3, 103];
+// 두 축은 범위·눈금 길이가 같다(2026-12-17 — 세로축 scaleanchor x · scaleratio 1, 칸 가운데 정사각형, 칸 높이는 3D와 같은 480px).
+const X_RANGE: [number, number] = [-4, 104];
 const Y_RANGE: [number, number] = [-4, 104];
 const BAND = { normal: "#E4F3EA", review: "#FCEFD8", replace: "#FBE7E4" };
 const ZONE_FILL = "rgba(31, 95, 168, 0.06)";
@@ -257,7 +269,11 @@ function planeLayout(list: EquipmentSummary[], axis: PlaneAxis): Partial<Layout>
     note(x0 + 1, REPLACE_BAR - 1, `즉시교체 · ${REPLACE_BAR} 미만`, "#a12e22", "left", "top"),
     note(x1 - 0.5, RELAXED_NORMAL_BAR, `완화 ${RELAXED_NORMAL_BAR}`, "#146b45", "right", "bottom"),
     note(x1 - 0.5, RELAXED_REPLACE_BAR, `완화 ${RELAXED_REPLACE_BAR}`, "#7a4f00", "right", "bottom"),
-    note(RELAX_AXIS_BAR + 1, Y_RANGE[1] - 1, `${axis.toUpperCase()} ${RELAX_AXIS_BAR} 초과 · ${other}도 ${RELAX_AXIS_BAR} 초과(속 찬 점)면 ${RELAXED_NORMAL_BAR}/${RELAXED_REPLACE_BAR}`, "#174a85", "left", "top"),
+    // 구역 이름만 — 자세한 뜻은 마우스 설명과 차트 아래 속 찬 점/빈 점 설명(2026-12-17 A안)
+    {
+      ...note(RELAX_AXIS_BAR + 1, Y_RANGE[1] - 1, "완화 구역", "#174a85", "left", "top"),
+      hovertext: `${axis.toUpperCase()} ${RELAX_AXIS_BAR} 초과 구역 — ${other}도 ${RELAX_AXIS_BAR} 초과인 설비(속 찬 점)는 완화 기준 ${RELAXED_NORMAL_BAR}/${RELAXED_REPLACE_BAR}, 아니면(빈 점) 기본 기준 ${NORMAL_BAR}/${REPLACE_BAR}`,
+    },
   ];
   if (stats.zeroOrBelow > 0) {
     annotations.push(note(x0 + 1, 2, `POF 0 이하 ${stats.zeroOrBelow}대는 0선에 모아 표시`, "#4a5361", "left", "bottom"));
@@ -273,10 +289,12 @@ function planeLayout(list: EquipmentSummary[], axis: PlaneAxis): Partial<Layout>
     xaxis: {
       title: { text: axisTitle(axis) }, range: X_RANGE, tickvals: [0, 20, 40, 60, 80, 100], zeroline: false,
       gridcolor: "rgba(255,255,255,0.9)", showline: true, linecolor: "#8891a0",
+      constrain: "domain", // 정사각형으로 줄인 그래프를 칸 가운데에(범위는 그대로)
     },
     yaxis: {
       title: { text: axisTitle("pof") }, range: Y_RANGE, tickvals: [0, 20, 40, 60, 80, 100], zeroline: false,
       gridcolor: "rgba(255,255,255,0.9)", showline: true, linecolor: "#8891a0",
+      scaleanchor: "x", scaleratio: 1, constrain: "domain",
     },
     shapes: [
       rect(x0, x1, NORMAL_BAR, Y_RANGE[1], BAND.normal),
@@ -310,7 +328,9 @@ function onContainerMouseMove(event: MouseEvent) {
 }
 
 function currentLayout(): Partial<Layout> {
-  return view.value === "3d" ? layout3d : planeLayout(props.equipmentList, view.value);
+  if (view.value !== "3d") return planeLayout(props.equipmentList, view.value);
+  const r = sceneRatio(plotEl.value?.clientWidth ?? 0);
+  return { ...layout3d, scene: { ...layout3d.scene, aspectratio: { x: r, y: r, z: r } } };
 }
 
 function detachPlot() {
@@ -381,7 +401,7 @@ const replaceCount = computed(() => groupByStatus(props.equipmentList, "replace"
 const viewHint = computed(() =>
   view.value === "3d"
     ? "드래그로 회전 · 오른쪽 드래그로 이동 · 스크롤로 확대/축소 · 점 클릭 시 설비 선택 · 초록 선 = 정상 경계 · 노랑 선 = 교체검토 경계 · 빨강 선 = 즉시교체 구역 테두리(겹치는 선은 정상 > 교체검토 우선) · 위로 갈수록 POF(설비상태)가 좋음"
-    : `드래그로 이동 · 스크롤로 확대/축소 · 더블클릭으로 처음 크기 · 점 클릭 시 설비 선택 · 색 띠 = 판정 구역 · 실선 ${NORMAL_BAR}/${REPLACE_BAR} = 기본 기준 · 점선 ${RELAXED_NORMAL_BAR}/${RELAXED_REPLACE_BAR} = 완화 기준(COF·DOF 모두 ${RELAX_AXIS_BAR} 초과)`,
+    : `드래그로 이동 · 스크롤로 확대/축소 · 더블클릭으로 처음 크기 · 점 클릭 시 설비 선택 · 색 띠 = 판정 구역 · 실선 ${NORMAL_BAR}/${REPLACE_BAR} = 기본 기준 · 점선 = 완화 기준`,
 );
 // 평면 보기 전용 범례 — 속 찬 점/빈 점이 무엇을 뜻하는지(안 보이는 축 기준)
 const fillLegend = computed(() => {
@@ -389,8 +409,8 @@ const fillLegend = computed(() => {
   const hidden = otherAxis(view.value).toUpperCase();
   const shown = view.value.toUpperCase();
   return {
-    filled: `속 찬 점: ${hidden}도 ${RELAX_AXIS_BAR} 초과 → ${shown} ${RELAX_AXIS_BAR} 초과 구역에서 완화 기준(점선 ${RELAXED_NORMAL_BAR}/${RELAXED_REPLACE_BAR}) 적용`,
-    hollow: `빈 점: ${hidden} ${RELAX_AXIS_BAR} 이하 → 기본 기준(실선 ${NORMAL_BAR}/${REPLACE_BAR})`,
+    filled: `속 찬 점: ${hidden}도 ${RELAX_AXIS_BAR} 초과 → 완화 구역(${shown} ${RELAX_AXIS_BAR} 초과)에서 점선 ${RELAXED_NORMAL_BAR}/${RELAXED_REPLACE_BAR} 적용`,
+    hollow: `빈 점: ${hidden} ${RELAX_AXIS_BAR} 이하 → 실선 ${NORMAL_BAR}/${REPLACE_BAR} 적용`,
   };
 });
 // 마우스 올림 카드의 "적용 기준" — 판정에 실제로 쓰인 기준(세 보기 공통)

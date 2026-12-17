@@ -118,7 +118,7 @@ def test_score_detail_float_migration_round_trip(tmp_path, monkeypatch):
         cfg.set_main_option("script_location", str(BACKEND_DIR / "alembic"))
         command.upgrade(cfg, "head")
         assert {col_type(t) for t in SCORE_DETAIL_TABLES} == {"FLOAT"}
-        assert col_type("switchgear_score_detail", "scale_dam_chk_minus") == "FLOAT"
+        assert col_type("switchgear_score_detail", "replace_chk_minus") == "FLOAT"  # scale_dam_chk_minus는 2026-12-16 삭제
 
         command.downgrade(cfg, BEFORE_FLOAT)  # 소수 감점이 없으면 되돌릴 수 있다
         assert {col_type(t) for t in SCORE_DETAIL_TABLES} == {"INTEGER"}

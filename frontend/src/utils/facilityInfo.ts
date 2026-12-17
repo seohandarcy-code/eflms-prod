@@ -1,32 +1,54 @@
 import type { BreakdownItem, EquipmentSummary } from "../types/equipment";
-import ef1Png from "../assets/facilities/ef1.png";
-import ef2Png from "../assets/facilities/ef2.png";
-import ef3Png from "../assets/facilities/ef3.png";
-import ef4Png from "../assets/facilities/ef4.png";
-import ef5Png from "../assets/facilities/ef5.png";
-import ef6Png from "../assets/facilities/ef6.png";
-import ef7Png from "../assets/facilities/ef7.png";
-import ef1Gif from "../assets/facilities/ef1.gif";
-import ef2Gif from "../assets/facilities/ef2.gif";
-import ef3Gif from "../assets/facilities/ef3.gif";
-import ef4Gif from "../assets/facilities/ef4.gif";
-import ef5Gif from "../assets/facilities/ef5.gif";
-import ef6Gif from "../assets/facilities/ef6.gif";
-import ef7Gif from "../assets/facilities/ef7.gif";
-import ef1Webp from "../assets/facilities/ef1.webp";
-import ef2Webp from "../assets/facilities/ef2.webp";
-import ef3Webp from "../assets/facilities/ef3.webp";
-import ef4Webp from "../assets/facilities/ef4.webp";
-import ef5Webp from "../assets/facilities/ef5.webp";
-import ef6Webp from "../assets/facilities/ef6.webp";
-import ef7Webp from "../assets/facilities/ef7.webp";
+
+// 설비 사진은 assets/facilities 폴더의 파일 이름으로 연결한다(2026-12-17) — 코드를 고치지 않고 파일만 바꿔 넣으면 교체된다.
+//   정지 사진(필수): ef<번호>.png | .jpg | .jpeg | .webp — 둘 이상이면 이 순서로 하나만 쓴다
+//   움직이는 사진(선택): ef<번호>.anim.webp / ef<번호>.anim.gif — 없으면 정지 사진만 보여 준다
+// 교체 방법은 assets/facilities/README.md.
+const PHOTO_FILES = import.meta.glob("../assets/facilities/*.{png,jpg,jpeg,webp,gif}", {
+  eager: true,
+  query: "?url",
+  import: "default",
+}) as Record<string, string>;
+
+const STILL_EXTS = ["png", "jpg", "jpeg", "webp"];
+
+export interface FacilityPhotos {
+  /** 정지 사진 — 카드·표·계통도, 움직이는 사진이 없거나 움직임 줄이기 설정일 때 */
+  image: string | null;
+  /** 움직이는 사진(GIF) — WebP를 못 쓰는 브라우저용 */
+  animated: string | null;
+  /** 움직이는 사진(WebP) */
+  animatedWebp: string | null;
+}
+
+/** 폴더 파일 목록(경로 → 주소)에서 설비코드(EF4) 사진을 이름 규칙으로 고른다. 대소문자 무시. */
+export function pickPhotos(files: Record<string, string>, efCode: string): FacilityPhotos {
+  const byName = new Map<string, string>();
+  for (const [path, url] of Object.entries(files)) {
+    byName.set(path.split("/").pop()!.toLowerCase(), url);
+  }
+  const base = efCode.toLowerCase();
+  const still = STILL_EXTS.map((ext) => byName.get(`${base}.${ext}`)).find((url) => url !== undefined) ?? null;
+  return {
+    image: still,
+    animated: byName.get(`${base}.anim.gif`) ?? null,
+    animatedWebp: byName.get(`${base}.anim.webp`) ?? null,
+  };
+}
+
+const photos = (efCode: string) => pickPhotos(PHOTO_FILES, efCode);
+
+/** 보여 줄 사진이 하나라도 있는지 — 없으면 화면은 사진 자리 아이콘(대시보드 카드)이나 이름만(안내 페이지). */
+export function hasPhoto(info: FacilityPhotos | null | undefined): info is FacilityPhotos {
+  return !!info && !!(info.image || info.animatedWebp || info.animated);
+}
 
 // 전기설비를 잘 모르는 사용자를 위한 설비 설명(대시보드 "선택한 설비" 카드 · 설비 안내 페이지).
 // 설비 이름은 백엔드 레지스트리(ef_name)가 원본이고, 여기에는 사람이 읽는 설명과 사진만 둔다.
-// 사진은 design/elec_fac_img 원본에서 아래 이름표를 잘라낸 가공본(496×366) — 파일 번호가 아니라
-// EF 코드로 연결한다. 움직이는 사진은 WebP(GIF의 약 1/9 크기, 원래 색)가 기본이고 GIF는 WebP를 못 쓰는
-// 브라우저용 대체, PNG는 정지 사진(표·계통도·움직임 줄이기 설정·로딩 중 배경) — components/FacilityImage.vue. 새 설비유형은 여기 항목이 없어도 화면이 깨지지 않는다(사진 자리 아이콘, 설명 생략).
-export interface FacilityInfo {
+// 기본 사진은 design/elec_fac_img 원본에서 아래 이름표를 잘라낸 가공본(496×366). 움직이는 사진은 WebP가 기본이고
+// GIF는 WebP를 못 쓰는 브라우저용 대체 — components/FacilityImage.vue. 새 설비유형은 여기 항목이 없어도,
+// 사진 파일이 없어도 화면이 깨지지 않는다(사진 자리 아이콘·이름만, 설명 생략).
+export interface FacilityInfo extends FacilityPhotos {
   /** 이름 옆 보조 설명(예: "가스절연개폐장치") */
   subtitle: string;
   /** 대시보드 카드의 한 줄 설명 */
@@ -42,12 +64,6 @@ export interface FacilityInfo {
   overview: string;
   parts: string;
   causes: string;
-  /** 정지 사진(PNG) — 카드·표·계통도 */
-  image: string;
-  /** 움직이는 사진(GIF) — WebP를 못 쓰는 브라우저용 대체 */
-  animated: string;
-  /** 움직이는 사진(WebP) — 대시보드 "선택한 설비" 카드·안내 페이지 상세 카드 */
-  animatedWebp: string;
 }
 
 export const FACILITY_INFO: Record<string, FacilityInfo> = {
@@ -62,9 +78,7 @@ export const FACILITY_INFO: Record<string, FacilityInfo> = {
       "154kV 전기를 공장 안에서 쓰는 22.9kV로 낮춥니다. 내부는 절연유로 채워져 있어, 기름 속 가스(DGA)를 분석하면 속 상태를 알 수 있습니다.",
     parts: "철심·권선, 절연유, 부싱, 탭절환기(OLTC), 냉각기(방열기·팬)",
     causes: "열·수분에 따른 절연지·절연유 열화, 과부하, OLTC 마모",
-    image: ef1Png,
-    animated: ef1Gif,
-    animatedWebp: ef1Webp,
+    ...photos("EF1"),
   },
   EF2: {
     subtitle: "가스절연개폐장치",
@@ -77,9 +91,7 @@ export const FACILITY_INFO: Record<string, FacilityInfo> = {
       "차단기·단로기·모선을 절연 가스(SF6)를 채운 금속 함 안에 넣은 154kV 개폐장치입니다. 작은 공간에 설치할 수 있습니다.",
     parts: "차단기, 단로기·접지개폐기, 모선, 계기용 변성기, SF6 가스",
     causes: "차단 동작 누적, 가스 누설, 절연물 열화, 부분방전",
-    image: ef2Png,
-    animated: ef2Gif,
-    animatedWebp: ef2Webp,
+    ...photos("EF2"),
   },
   EF3: {
     subtitle: "154kV",
@@ -91,9 +103,7 @@ export const FACILITY_INFO: Record<string, FacilityInfo> = {
     overview: "154kV 전력을 송전선로에서 Fab 변전소까지 전력구·관로를 따라 땅속으로 보내는 케이블입니다.",
     parts: "도체, 절연체(XLPE), 금속 시스, 중간·종단 접속함",
     causes: "과부하·고온에 따른 절연 열화, 부분방전, 접속함 불량, 시스 순환전류",
-    image: ef3Png,
-    animated: ef3Gif,
-    animatedWebp: ef3Webp,
+    ...photos("EF3"),
   },
   EF4: {
     subtitle: "22.9kV · 저압",
@@ -105,9 +115,7 @@ export const FACILITY_INFO: Record<string, FacilityInfo> = {
     overview: "변압기에서 온 전기를 각 동·라인·유틸리티로 나눠 보내는 차단기·계전기 묶음 함입니다.",
     parts: "차단기, 보호계전기, 모선, 계기용 변류기(CT)·변압기(PT), 외함",
     causes: "접촉부 볼트 풀림·과열, 차단기 노화, 전기실 고온·먼지",
-    image: ef4Png,
-    animated: ef4Gif,
-    animatedWebp: ef4Webp,
+    ...photos("EF4"),
   },
   EF5: {
     subtitle: "무정전전원장치",
@@ -120,9 +128,7 @@ export const FACILITY_INFO: Record<string, FacilityInfo> = {
       "정전이나 전압 변동이 있어도 끊김 없이 전기를 줍니다. 평소엔 전기를 정류해 배터리를 채우고, 정전 때 배터리 전기를 다시 교류로 바꿔 보냅니다.",
     parts: "정류기, 인버터(IGBT), 커패시터, 냉각 팬, 제어 보드, 바이패스",
     causes: "커패시터·팬 수명, IGBT 열화, 전기실 고온",
-    image: ef5Png,
-    animated: ef5Gif,
-    animatedWebp: ef5Webp,
+    ...photos("EF5"),
   },
   EF6: {
     subtitle: "순간전압강하 보상장치",
@@ -135,9 +141,7 @@ export const FACILITY_INFO: Record<string, FacilityInfo> = {
       "낙뢰 등으로 전압이 아주 짧게 떨어질 때(1초 미만) 이를 감지해 저장해 둔 전기로 메워, 민감한 공정 장비가 멈추지 않게 합니다.",
     parts: "에너지 저장부(콘덴서 또는 공용 배터리), 인버터(IGBT), 냉각 팬, 제어 보드",
     causes: "커패시터·팬 수명, IGBT 열화, 전기실 고온",
-    image: ef6Png,
-    animated: ef6Gif,
-    animatedWebp: ef6Webp,
+    ...photos("EF6"),
   },
   EF7: {
     subtitle: "UPS 연결",
@@ -150,9 +154,7 @@ export const FACILITY_INFO: Record<string, FacilityInfo> = {
       "UPS가 정전 때 쓸 전기를 저장합니다. 충전·방전을 반복하며 저장할 수 있는 양(SOH)이 조금씩 줄어듭니다.",
     parts: "셀·모듈, 배터리 관리장치(BMS), 랙, 배터리실 공조·소화설비",
     causes: "충방전 반복·고온에 따른 용량 감소, 셀 간 전압·온도 편차, 화재 위험",
-    image: ef7Png,
-    animated: ef7Gif,
-    animatedWebp: ef7Webp,
+    ...photos("EF7"),
   },
 };
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { EquipmentSummary } from "../types/equipment";
-import { dirLabel, sortEquipment, sortLabel } from "./equipmentSort";
+import { DEFAULT_SORT, SORT_FIELDS, compareName, dirLabel, sortEquipment, sortLabel } from "./equipmentSort";
 
 const item = (name: string, pof: number, cof: number, dof: number, total: number): EquipmentSummary => ({
   equipment_id: name.length,
@@ -26,7 +26,9 @@ describe("sortEquipment", () => {
     expect(names(sortEquipment(list, "cof", "desc"))).toEqual(["BANK2", "BANK3", "BANK10", "BANK1"]);
     expect(names(sortEquipment(list, "dof", "asc"))).toEqual(["BANK10", "BANK2", "BANK3", "BANK1"]);
     expect(names(sortEquipment(list, "total_score", "desc"))).toEqual(["BANK10", "BANK1", "BANK3", "BANK2"]);
-    expect(names(sortEquipment(list, "equipment_name", "asc"))).toEqual(["BANK1", "BANK10", "BANK2", "BANK3"]);
+    // 설비명은 숫자를 크기로 비교(BANK2 < BANK10)
+    expect(names(sortEquipment(list, "equipment_name", "asc"))).toEqual(["BANK1", "BANK2", "BANK3", "BANK10"]);
+    expect(names(sortEquipment(list, "equipment_name", "desc"))).toEqual(["BANK10", "BANK3", "BANK2", "BANK1"]);
   });
 
   it("breaks ties by total score then name, in both directions", () => {
@@ -39,6 +41,16 @@ describe("sortEquipment", () => {
     const before = names(list);
     sortEquipment(list, "pof", "desc");
     expect(names(list)).toEqual(before);
+  });
+
+  it("starts with 설비명 오름차순 and lists 설비명 first", () => {
+    expect(DEFAULT_SORT).toEqual({ field: "equipment_name", dir: "asc" });
+    expect(SORT_FIELDS.map((f) => f.value)).toEqual(["equipment_name", "total_score", "pof", "cof", "dof"]);
+    expect(sortLabel(DEFAULT_SORT.field, DEFAULT_SORT.dir)).toBe("설비명 오름차순");
+  });
+
+  it("compares names with numbers by size, ignoring case", () => {
+    expect(["eqp10", "eqp2", "EQP1", "eqp1a"].sort(compareName)).toEqual(["EQP1", "eqp1a", "eqp2", "eqp10"]);
   });
 
   it("labels", () => {
